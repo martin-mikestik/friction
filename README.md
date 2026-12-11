@@ -101,3 +101,5 @@ After installing, the Accessibility toggle might need re-enabling. Then also gra
 
 Every event goes to an in-app log file (*Log* tab) and to Logcat with tag `Friction`.
 With adb (Android platform-tools; Android Studio not needed): `adb logcat -s Friction`.
+
+<!-- Access test: edited and pushed by Claude Code on 2026-12-11. -->
