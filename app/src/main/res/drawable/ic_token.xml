@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Friction token: a gold coin with a four-point star. Used in the app and in the "+N" popup. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <!-- rim -->
+    <path
+        android:fillColor="#B7801A"
+        android:pathData="M24,2 a22,22 0 1,1 0,44 a22,22 0 1,1 0,-44 z" />
+    <!-- face -->
+    <path
+        android:fillColor="#F2C14E"
+        android:pathData="M24,5 a19,19 0 1,1 0,38 a19,19 0 1,1 0,-38 z" />
+    <!-- engraved ring -->
+    <path
+        android:strokeColor="#C99128"
+        android:strokeWidth="1.4"
+        android:fillColor="#00000000"
+        android:pathData="M24,9 a15,15 0 1,1 0,30 a15,15 0 1,1 0,-30 z" />
+    <!-- star -->
+    <path
+        android:fillColor="#8F5A0C"
+        android:pathData="M24,13.5 L26.5,21.5 L34.5,24 L26.5,26.5 L24,34.5 L21.5,26.5 L13.5,24 L21.5,21.5 Z" />
+    <path
+        android:fillColor="#FFE9A8"
+        android:pathData="M24,16 L25.6,22.4 L24,24 L22.4,22.4 Z" />
+    <!-- shine -->
+    <path
+        android:fillColor="#66FFFFFF"
+        android:pathData="M11,15 a16,16 0 0,1 10,-8 a2,2 0 0,1 1.4,2.6 a13,13 0 0,0 -8.6,7 a2,2 0 0,1 -2.8,-1.6 z" />
+</vector>

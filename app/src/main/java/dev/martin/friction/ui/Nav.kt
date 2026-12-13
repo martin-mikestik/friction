@@ -17,6 +17,8 @@ sealed class Screen {
     data class TaskVariantEdit(val id: String?, val typeId: String) : Screen()
     object InterruptionVariants : Screen()
     data class InterruptionVariantEdit(val id: String?, val typeId: String) : Screen()
+    object Rewards : Screen()
+    data class RewardRuleEdit(val pkg: String?) : Screen()
 }
 
 /** Minimal back stack; the system Back button pops it. */

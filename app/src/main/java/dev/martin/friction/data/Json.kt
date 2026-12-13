@@ -6,12 +6,14 @@ import dev.martin.friction.engine.Config
 import dev.martin.friction.engine.GroupState
 import dev.martin.friction.engine.InterruptionVariant
 import dev.martin.friction.engine.ParamValue
+import dev.martin.friction.engine.RewardRule
 import dev.martin.friction.engine.SessionRules
 import dev.martin.friction.engine.SessionState
 import dev.martin.friction.engine.Stage
 import dev.martin.friction.engine.StageSequence
 import dev.martin.friction.engine.TaskSequence
 import dev.martin.friction.engine.TaskVariant
+import dev.martin.friction.engine.Wallet
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -72,7 +74,9 @@ object Json {
         put("resetMinute", c.resetMinute)
         put("taskVariants", JSONArray().apply {
             c.taskVariants.forEach {
-                put(JSONObject().put("id", it.id).put("name", it.name).put("type", it.typeId).put("params", paramsToJson(it.params)))
+                val o = JSONObject().put("id", it.id).put("name", it.name).put("type", it.typeId).put("params", paramsToJson(it.params))
+                if (it.options.isNotEmpty()) o.put("options", strArray(it.options))
+                put(o)
             }
         })
         put("taskSequences", JSONArray().apply {
@@ -109,6 +113,11 @@ object Json {
                 put(o)
             }
         })
+        put("rewardRules", JSONArray().apply {
+            c.rewardRules.forEach {
+                put(JSONObject().put("package", it.pkg).put("label", it.label).put("minutes", it.minutes).put("tokens", it.tokens))
+            }
+        })
     }.toString(2)
 
     fun configFromJson(text: String): Config {
@@ -117,7 +126,8 @@ object Json {
             resetHour = o.optInt("resetHour", 4),
             resetMinute = o.optInt("resetMinute", 0),
             taskVariants = o.optJSONArray("taskVariants").mapObjects {
-                TaskVariant(it.getString("id"), it.getString("name"), it.getString("type"), paramsFromJson(it.optJSONObject("params")))
+                TaskVariant(it.getString("id"), it.getString("name"), it.getString("type"), paramsFromJson(it.optJSONObject("params")),
+                    it.optJSONArray("options").strings())
             },
             taskSequences = o.optJSONArray("taskSequences").mapObjects {
                 TaskSequence(it.getString("id"), it.getString("name"), it.optJSONArray("steps").strings(),
@@ -143,6 +153,10 @@ object Json {
             },
             groups = o.optJSONArray("groups").mapObjects {
                 AppGroup(it.getString("id"), it.getString("name"), it.optJSONArray("packages").strings().toSet(), it.str("stageSequence"))
+            },
+            rewardRules = o.optJSONArray("rewardRules").mapObjects {
+                val pkg = it.getString("package")
+                RewardRule(pkg, it.optString("label", pkg), it.optDouble("minutes", 10.0), it.optInt("tokens", 1))
             },
         )
     }
@@ -193,5 +207,23 @@ object Json {
             )
         }
         return out
+    }
+
+    // ---------- wallet ----------
+
+    fun walletToJson(w: Wallet): String = JSONObject().apply {
+        put("balance", w.balance)
+        put("dayStartMs", w.dayStartMs)
+        put("progressMs", JSONObject().apply { w.progressMs.forEach { (k, v) -> put(k, v) } })
+    }.toString()
+
+    fun walletFromJson(text: String): Wallet {
+        val o = JSONObject(text)
+        val p = o.optJSONObject("progressMs") ?: JSONObject()
+        return Wallet(
+            balance = o.optInt("balance", 0),
+            dayStartMs = o.optLong("dayStartMs", 0L),
+            progressMs = p.keyList().associateWith { p.getLong(it) },
+        )
     }
 }

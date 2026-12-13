@@ -45,6 +45,7 @@ import dev.martin.friction.FLog
 import dev.martin.friction.FrictionAccessibilityService
 import dev.martin.friction.data.ConfigStore
 import dev.martin.friction.data.StatsLog
+import dev.martin.friction.data.WalletStore
 import dev.martin.friction.engine.Engine
 import dev.martin.friction.formatMinutes
 import dev.martin.friction.service.GateController
@@ -99,6 +100,8 @@ fun HomeScreen(nav: Nav, resumeTick: Int) {
             }
         }
         ItemCard("Status", "Stages, sessions and blocks right now") { nav.push(Screen.Status) }
+        val wallet by WalletStore.wallet.collectAsState()
+        ItemCard("Tokens: ${wallet.balance}", "Reward apps, and what tokens are for") { nav.push(Screen.Rewards) }
         SectionTitle("Rules")
         ItemCard("App groups", "Which apps, and which stage sequence they follow") { nav.push(Screen.Groups) }
         ItemCard("Stage sequences", "How the day escalates") { nav.push(Screen.StageSequences) }

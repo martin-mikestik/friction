@@ -28,6 +28,14 @@ object Defaults {
             mapOf(TaskTypes.MAX_ANGLE to f(40.0), TaskTypes.TOLERANCE to f(5.0), TaskTypes.HOLD to f(2.0), TaskTypes.DEADLINE to f(10.0)),
         )
 
+        val pay1 = TaskVariant("v-pay1", "Pay 1 token", TaskTypes.PAY, mapOf(TaskTypes.COST to f(1.0)))
+        val surrender = TaskVariant("v-surrender", "Surrender", TaskTypes.SURRENDER, mapOf(TaskTypes.REWARD to f(1.0)))
+        val uncertain = TaskVariant("v-uncertain", "Uncertain 15 s", TaskTypes.UNCERTAIN,
+            mapOf(TaskTypes.MEAN to f(15.0), TaskTypes.VARIANCE to f(25.0)))
+        val words5 = TaskVariant("v-words5", "5 new words", TaskTypes.WORDS,
+            mapOf(TaskTypes.COUNT to f(5.0), TaskTypes.MIN_LENGTH to f(4.0), TaskTypes.DEADLINE to f(0.0)))
+        val choose = TaskVariant("v-choose", "Your pick", TaskTypes.CHOOSE, emptyMap(), options = listOf(wait60.id, pay1.id, words5.id))
+
         val burnout = TaskSequence("s-burnout", "burnout", listOf(wait30.id, type12.id, coin.id), failBlockMinutes = 10.0)
         val hell = TaskSequence("s-hell", "hell", listOf(wait60.id, shake.id, tilt.id, typeNasty.id, grim.id), failBlockMinutes = 30.0)
 
@@ -54,7 +62,7 @@ object Defaults {
         return Config(
             resetHour = 4,
             resetMinute = 0,
-            taskVariants = listOf(wait30, wait60, coin, grim, type12, typeNasty, shake, tilt),
+            taskVariants = listOf(wait30, wait60, coin, grim, type12, typeNasty, shake, tilt, pay1, surrender, uncertain, words5, choose),
             taskSequences = listOf(burnout, hell),
             interruptionVariants = listOf(clouds, glitch),
             stageSequences = listOf(daily),

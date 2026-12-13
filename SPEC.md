@@ -1,4 +1,4 @@
-# Friction — specification (v0.2)
+# Friction — specification (v0.3)
 
 Goal: use *learned helplessness* to make opening social media apps tedious and uncertain.
 When a group of apps runs out of free time for the day, opening it requires passing a
@@ -21,6 +21,8 @@ group for a while.
 | I1 | **Interruption Type**: e.g. black clouds | `InterruptionTypes` |
 | I2 | **Interruption Variant**: named type with variables set | `InterruptionVariant` |
 | I3 | **Interruption Set**: the variants a session may show (may be empty) | `SessionRules.interruptionIds` |
+| R1 | **Reward Rule**: an app (e.g. Anki) and "every *n* minutes in it → *y* tokens". One rule per app | `RewardRule` (`engine/Model.kt`) |
+| R2 | **Wallet**: the token balance, plus each reward app's unfinished minutes | `Wallet`, `Rewards` (`engine/Rewards.kt`), `WalletStore` |
 | I4 | **Interruption Launcher**: waits a random time in [min, max] seconds of in-app time, then shows a random variant from the set; repeats after each one ends | `SessionRules.launcherMin/MaxSeconds` |
 
 ## Rules
@@ -55,7 +57,14 @@ group for a while.
 - *Black clouds*: dark puffs drift over the whole screen (touches are swallowed); density 1–10; duration fixed or random range (default 7–30 s), never shown.
 - *Glitch*: Friction takes a screenshot of the app (Android 11+ accessibility screenshot), then shows it cut into horizontal bands that jump sideways and change colour, re-rolled ~7–16×/s. Intensity 1–10 sets band thickness (48dp → 3dp), the share of bands that glitch (≈17% → 100%) and the shift size (up to ~38% of the width). At 10 nothing stays in place and bands are thinner than a line of text, so the app is unreadable. Touches are swallowed. If no screenshot is available, the glitched bands are solid noise. Duration default 5–20 s, hidden.
 
-## Task types (v0.2)
+**Tokens**
+- Reward apps earn tokens while they are in the foreground with the screen on (measured live by the accessibility service, once a second). Every full *n* minutes pays *y* tokens; leftover time carries over to the next period.
+- Leftover minutes are dropped at the daily reset. **Tokens never expire.**
+- Each time tokens are earned, a 2-second animation (coin, "+N TOKENS") plays on a transparent overlay that doesn't take touches, so the app underneath stays visible and usable.
+- A reward app may also be in an app group; the two don't interact.
+- Practice runs ("Save & try") never spend or earn tokens and never use up words.
+
+## Task types (v0.3)
 
 | Type | Variables | Pass |
 |---|---|---|
@@ -64,6 +73,17 @@ group for a while.
 | **Shake** | target intensity (m/s², gravity removed, smoothed ~0.3 s), allowed deviation ±, hold time, deadline to reach the band, how long you may stray outside the band | reach the band before the deadline, then hold it; being outside longer than allowed = fail |
 | **Tilt** | max target angle, tolerance (°), hold time, deadline | a random target on both axes; roll the "ball" into the ring and hold it; the deadline covers reaching and holding |
 | **Type** | length, character set (letters / digits / both / look-alikes such as `l1I O0`), case sensitivity, deadline (0 = none) | retype exactly and submit; no paste or keyboard suggestions (one character at a time) |
+| **Pay** | cost (tokens) | press Pay. Refuse = fail; not enough tokens = Pay is disabled, so Refuse is the only way out |
+| **Surrender** | tokens paid for surrendering | "Let go" = **fail** (with the block) but you get the tokens; "Proceed" = pass, free |
+| **Uncertain fate** | mean (shown), variance (s²) | Start, then Stop whenever you like. A hidden time *x* ~ N(mean, variance) (negative draws re-drawn) is drawn; stopping before *x* = fail. No wait is ever completely safe. Afterwards a chart shows the distribution, where *x* landed, how long you waited and the chance that wait had; it stays until you press Continue |
+| **Choose your task** | options: a list of task variants (≥ 2; not other Choose tasks) | pick one; it then runs in this step and its result counts |
+| **Words** | number of words, minimum length (default 4), deadline (0 = none) | enter that many English words (bundled SCOWL list, ~65k lowercase words incl. inflections; "cat" ≠ "cats") never entered in *any* Words task before, and submit. A repeated or unknown word = fail, and the screen names it. Every valid new word of the attempt is used up for good, pass or fail |
+| **Hold still** | seconds, sensitivity 1–10, deadline (0 = none) | keep the phone still that long; movement restarts the count |
+| **Math** | problems, difficulty (easy / medium / hard), deadline (0 = none) | answer each; one wrong answer = fail |
+| **Reflex** | rounds, time to react (ms) | tap when the box turns green (after 1.5–5 s); too early or too slow = fail |
+| **Memory** | digits, shown for (s) | type back a number shown briefly |
+| **Press and hold** | seconds | keep a finger on the circle; letting go early = fail |
+| **Justify** | minimum length (chars) | write why you want to open the app; no pasting. The text is logged |
 
 ## Editing the configuration
 - Everything refers to everything else by id: editing a variant updates every sequence using it.
@@ -74,7 +94,8 @@ group for a while.
 ## Logging
 - `friction.log`: every decision, human-readable (Log screen → Share log).
 - `stats.jsonl`: one JSON event per line (Log screen → Share stats). Events:
-  - `task_result`, `sequence_result` (PASSED / FAILED / LET_GO)
+  - `task_result`, `sequence_result` (PASSED / FAILED / LET_GO), `task_chosen`
+  - `tokens_gained` (reward app, Surrender, debug), `tokens_spent` (Pay)
   - `open_while_blocked`, `kick`, `interruption`
   - `service_connected` / `service_unbound`
   - `debug_*`
@@ -83,7 +104,7 @@ group for a while.
 
 ## Debug tools (temporary)
 Status screen → "+10 min" fakes usage (to reach later stages), and "clear" resets a group's
-session and block. Both are recorded in the stats. Remove them once testing is done.
+session and block. Tokens screen → "+5 tokens" and "Preview popup". Both are recorded in the stats. Remove them once testing is done.
 
 ## Out of scope for now
 Web versions of apps, tamper resistance (turning off the service, loosening rules),

@@ -2,7 +2,11 @@ package dev.martin.friction.ui
 
 import android.widget.Toast
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.Card
 import androidx.compose.material3.Button
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -13,8 +17,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import dev.martin.friction.FrictionAccessibilityService
 import dev.martin.friction.FrictionActivity
 import dev.martin.friction.data.ConfigStore
@@ -32,12 +40,20 @@ import kotlin.random.Random
 
 fun summarize(type: TypeDef?, params: Map<String, ParamValue>): String {
     if (type == null) return "unknown type"
+    if (type.params.isEmpty()) return type.name
     return type.name + " · " + type.params.joinToString(", ") { spec ->
         "${spec.label.lowercase()}: ${(params[spec.key] ?: spec.default).describe(spec)}"
     }
 }
 
 // ------------------------------------------------------------------ task variants (T2)
+
+fun summarizeVariant(c: dev.martin.friction.engine.Config, v: TaskVariant): String =
+    if (TaskTypes.hasOptions(v.typeId)) {
+        "Choose your task · " + v.options.joinToString(" / ") { c.taskVariant(it)?.name ?: "(missing)" }.ifEmpty { "no options" }
+    } else {
+        summarize(TaskTypes.byId(v.typeId), v.params)
+    }
 
 @Composable
 fun TaskVariantsScreen(nav: Nav) {
@@ -46,7 +62,7 @@ fun TaskVariantsScreen(nav: Nav) {
     Page("Task variants", onBack = nav::pop, actions = { TextButton(onClick = { picking = true }) { Text("New") } }) {
         Hint("A task variant is a task type with its variables filled in. Sequences are built from these.")
         config.taskVariants.forEach { v ->
-            ItemCard(v.name, summarize(TaskTypes.byId(v.typeId), v.params)) { nav.push(Screen.TaskVariantEdit(v.id, v.typeId)) }
+            ItemCard(v.name, summarizeVariant(config, v)) { nav.push(Screen.TaskVariantEdit(v.id, v.typeId)) }
         }
     }
     if (picking) {
@@ -69,6 +85,10 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
     var message by remember { mutableStateOf<String?>(null) }
     var confirmDelete by remember { mutableStateOf(false) }
     val variantId = remember { existing?.id ?: newId() }
+    val withOptions = TaskTypes.hasOptions(type?.id ?: typeId)
+    var options by remember { mutableStateOf(existing?.options ?: emptyList()) }
+    var pickingOption by remember { mutableStateOf(false) }
+    val config by ConfigStore.config.collectAsState()
 
     fun save(): Boolean {
         val trimmed = name.trim()
@@ -76,7 +96,8 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
         if (ConfigStore.current.taskVariants.any { it.name.equals(trimmed, true) && it.id != variantId }) {
             message = "Another task variant is already called \"$trimmed\"."; return false
         }
-        val v = TaskVariant(variantId, trimmed, type?.id ?: typeId, params)
+        if (withOptions && options.size < 2) { message = "Add at least two options to choose from."; return false }
+        val v = TaskVariant(variantId, trimmed, type?.id ?: typeId, params, if (withOptions) options else emptyList())
         ConfigStore.update("task variant '${v.name}' saved") { c -> c.copy(taskVariants = c.taskVariants.upsert(v) { it.id }) }
         return true
     }
@@ -86,6 +107,24 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
         TextFieldRow("Name", name) { name = it }
         type?.params?.forEach { spec ->
             ParamEditor(spec, params[spec.key] ?: spec.default) { params = params + (spec.key to it) }
+        }
+        if (withOptions) {
+            SectionTitle("Options")
+            Hint("The task variants offered. (A Choose task can't offer another Choose task.)")
+            options.forEachIndexed { i, oid ->
+                val o = config.taskVariant(oid)
+                Card(Modifier.fillMaxWidth()) {
+                    Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
+                            Text(o?.name ?: "(missing)", fontWeight = FontWeight.SemiBold)
+                            if (o != null) Text(summarize(TaskTypes.byId(o.typeId), o.params), fontSize = 12.sp, color = Muted)
+                        }
+                        TextButton(onClick = { options = options.move(i, i - 1) }, enabled = i > 0) { Text("↑") }
+                        TextButton(onClick = { options = options.filterIndexed { j, _ -> j != i } }) { Text("✕", color = BadRed) }
+                    }
+                }
+            }
+            OutlinedButton(onClick = { pickingOption = true }) { Text("Add option") }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(onClick = { if (save()) nav.pop() }) { Text("Save") }
@@ -98,6 +137,15 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
         }
     }
 
+    if (pickingOption) {
+        PickerDialog(
+            "Add option",
+            config.taskVariants.filter { !TaskTypes.hasOptions(it.typeId) && it.id != variantId && it.id !in options }
+                .map { it.id to "${it.name} — ${summarize(TaskTypes.byId(it.typeId), it.params)}" },
+            onPick = { options = options + it; pickingOption = false },
+            onDismiss = { pickingOption = false },
+        )
+    }
     message?.let { MessageDialog("Can't save", it) { message = null } }
     if (confirmDelete) {
         val usages = ConfigStore.current.usagesOf(variantId)

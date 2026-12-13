@@ -15,13 +15,18 @@ import androidx.core.content.ContextCompat
 import dev.martin.friction.data.ConfigStore
 import dev.martin.friction.data.StateStore
 import dev.martin.friction.data.StatsLog
+import dev.martin.friction.data.WalletStore
 import dev.martin.friction.engine.ActiveInterruption
 import dev.martin.friction.engine.AppGroup
+import dev.martin.friction.engine.Engine
+import dev.martin.friction.engine.Rewards
 import dev.martin.friction.engine.Trigger
 import dev.martin.friction.engine.Verdict
 import dev.martin.friction.service.GateController
 import dev.martin.friction.service.GateGuard
 import dev.martin.friction.service.InterruptionOverlay
+import dev.martin.friction.service.TokenPopup
+import java.time.ZoneId
 
 /**
  * Watches which app is in the foreground. When it belongs to an App Group, asks the
@@ -34,6 +39,19 @@ class FrictionAccessibilityService : AccessibilityService() {
 
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var overlay: InterruptionOverlay
+    private lateinit var tokenPopup: TokenPopup
+
+    /** Reward app currently in the foreground (has a reward rule), or null. */
+    private var rewardPkg: String? = null
+    private var lastRewardAt = 0L
+    private var lastWalletSaveAt = 0L
+    private val rewardTick = object : Runnable {
+        override fun run() {
+            val pkg = rewardPkg ?: return
+            creditReward(pkg)
+            handler.postDelayed(this, REWARD_TICK_MS)
+        }
+    }
 
     /** Package of the current foreground activity (null while the screen is off). */
     private var foregroundPkg: String? = null
@@ -55,6 +73,7 @@ class FrictionAccessibilityService : AccessibilityService() {
                     FLog.d(AREA, "screen off")
                     leaveForeground()
                     foregroundPkg = null
+                    switchReward(null)
                 }
                 Intent.ACTION_USER_PRESENT, Intent.ACTION_SCREEN_ON -> {
                     FLog.d(AREA, "screen on/unlocked (${intent.action})")
@@ -68,6 +87,7 @@ class FrictionAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         instance = this
         overlay = InterruptionOverlay(this)
+        tokenPopup = TokenPopup(this)
         val filter = IntentFilter().apply {
             addAction(Intent.ACTION_SCREEN_OFF)
             addAction(Intent.ACTION_SCREEN_ON)
@@ -123,6 +143,7 @@ class FrictionAccessibilityService : AccessibilityService() {
     private fun onForeground(pkg: String, reason: String) {
         if (pkg == foregroundPkg) return
         foregroundPkg = pkg
+        switchReward(pkg)
         val group = ConfigStore.current.groupForPackage(pkg)
         FLog.d(AREA, "foreground: $pkg ($reason) group=${group?.name}")
 
@@ -232,6 +253,43 @@ class FrictionAccessibilityService : AccessibilityService() {
         handler.postDelayed(tick, TICK_MS)
     }
 
+    // ---------------------------------------------------------------- rewards
+
+    /** Credits the time spent in the previous reward app and starts counting for [pkg] if it has a rule. */
+    private fun switchReward(pkg: String?) {
+        rewardPkg?.let { creditReward(it) }
+        handler.removeCallbacks(rewardTick)
+        val rule = ConfigStore.current.rewardRule(pkg)
+        if (rule != null && rewardPkg != pkg) FLog.d(AREA, "reward app in foreground: ${rule.label}")
+        rewardPkg = if (rule != null) pkg else null
+        lastRewardAt = SystemClock.elapsedRealtime()
+        if (rewardPkg != null) handler.postDelayed(rewardTick, REWARD_TICK_MS) else WalletStore.save()
+    }
+
+    private fun creditReward(pkg: String) {
+        val now = SystemClock.elapsedRealtime()
+        // Capped, in case the device slept without telling us.
+        val elapsed = (now - lastRewardAt).coerceIn(0L, 10_000L)
+        lastRewardAt = now
+        val cfg = ConfigStore.current
+        val rule = cfg.rewardRule(pkg) ?: return
+        val dayStart = Engine.dayStartMs(System.currentTimeMillis(), cfg.resetHour, cfg.resetMinute, ZoneId.systemDefault())
+        val acc = Rewards.accrue(WalletStore.wallet.value, rule, elapsed, dayStart)
+        val persist = acc.earned > 0 || now - lastWalletSaveAt > 15_000L
+        WalletStore.set(acc.wallet, persist)
+        if (persist) lastWalletSaveAt = now
+        if (acc.earned > 0) {
+            FLog.i(AREA, "earned ${acc.earned} token(s) in ${rule.label} -> ${acc.wallet.balance}")
+            StatsLog.event("tokens_gained", "amount" to acc.earned, "reason" to "reward: ${rule.label}", "balance" to acc.wallet.balance)
+            tokenPopup.show(acc.earned)
+        }
+    }
+
+    /** Plays the "+N tokens" animation over whatever is on screen. */
+    fun showTokens(amount: Int) {
+        if (::tokenPopup.isInitialized) tokenPopup.show(amount)
+    }
+
     // ---------------------------------------------------------------- previews from the UI
 
     /** Show an interruption over whatever is on screen (used by the editor's preview button). */
@@ -257,7 +315,11 @@ class FrictionAccessibilityService : AccessibilityService() {
         FLog.w(AREA, "service destroyed")
         instance = null
         stopTicking()
+        rewardPkg?.let { creditReward(it) }
+        rewardPkg = null
         if (::overlay.isInitialized) overlay.hide()
+        if (::tokenPopup.isInitialized) tokenPopup.hideAll()
+        WalletStore.save()
         try {
             unregisterReceiver(screenReceiver)
         } catch (_: Exception) {
@@ -270,6 +332,7 @@ class FrictionAccessibilityService : AccessibilityService() {
     companion object {
         private const val AREA = "Service"
         private const val TICK_MS = 500L
+        private const val REWARD_TICK_MS = 1_000L
 
         @Volatile
         var instance: FrictionAccessibilityService? = null

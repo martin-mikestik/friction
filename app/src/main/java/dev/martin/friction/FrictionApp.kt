@@ -6,6 +6,8 @@ import android.util.Log
 import dev.martin.friction.data.ConfigStore
 import dev.martin.friction.data.StateStore
 import dev.martin.friction.data.StatsLog
+import dev.martin.friction.data.UsedWords
+import dev.martin.friction.data.WalletStore
 import dev.martin.friction.service.GateController
 
 class FrictionApp : Application() {
@@ -28,6 +30,8 @@ class FrictionApp : Application() {
         StatsLog.init(this)
         ConfigStore.init(this)
         StateStore.init(this)
+        WalletStore.init(this)
+        UsedWords.init(this)
         GateController.init(this)
     }
 }

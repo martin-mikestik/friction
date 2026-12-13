@@ -67,20 +67,34 @@ import kotlin.random.Random
 /** Callback every task calls exactly once: passed?, plus a detail string for the log. */
 typealias TaskResult = (Boolean, String) -> Unit
 
-private val Accent = Color(0xFFF2C14E)
-private val Good = Color(0xFF7BD88F)
-private val Bad = Color(0xFFFF5A5A)
+internal val Accent = Color(0xFFF2C14E)
+internal val Good = Color(0xFF7BD88F)
+internal val Bad = Color(0xFFFF5A5A)
 
-private fun now() = SystemClock.elapsedRealtime()
+internal fun now() = SystemClock.elapsedRealtime()
 
+/**
+ * Renders one task. [practice] = "Save & try" from the editor: no tokens change hands and
+ * no words get used up. ("Choose your task" is handled by the gate screen itself.)
+ */
 @Composable
-fun TaskHost(typeId: String, params: Resolved, onResult: TaskResult) {
+fun TaskHost(typeId: String, params: Resolved, practice: Boolean, onResult: TaskResult) {
     when (typeId) {
         TaskTypes.WAIT -> WaitTask(params, onResult)
         TaskTypes.DICE -> FateTask(params, onResult)
         TaskTypes.SHAKE -> ShakeTask(params, onResult)
         TaskTypes.TILT -> TiltTask(params, onResult)
         TaskTypes.TYPING -> TypingTask(params, onResult)
+        TaskTypes.PAY -> PayTask(params, practice, onResult)
+        TaskTypes.SURRENDER -> SurrenderTask(params, practice, onResult)
+        TaskTypes.UNCERTAIN -> UncertainTask(params, onResult)
+        TaskTypes.WORDS -> WordsTask(params, practice, onResult)
+        TaskTypes.STILL -> StillTask(params, onResult)
+        TaskTypes.MATH -> MathTask(params, onResult)
+        TaskTypes.REFLEX -> ReflexTask(params, onResult)
+        TaskTypes.MEMORY -> MemoryTask(params, onResult)
+        TaskTypes.PRESS -> PressTask(params, onResult)
+        TaskTypes.JUSTIFY -> JustifyTask(params, onResult)
         else -> {
             val cb by rememberUpdatedState(onResult)
             LaunchedEffect(Unit) { cb(false, "unknown task type $typeId") }
@@ -89,12 +103,12 @@ fun TaskHost(typeId: String, params: Resolved, onResult: TaskResult) {
 }
 
 @Composable
-private fun Title(text: String) {
+internal fun Title(text: String) {
     Text(text, color = Color.White, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center)
 }
 
 @Composable
-private fun Caption(text: String, color: Color = Color(0xFFCCCCCC)) {
+internal fun Caption(text: String, color: Color = Color(0xFFCCCCCC)) {
     Text(text, color = color, fontSize = 15.sp, textAlign = TextAlign.Center)
 }
 

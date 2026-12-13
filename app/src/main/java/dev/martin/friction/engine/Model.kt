@@ -13,6 +13,16 @@ data class TaskVariant(
     val name: String,
     val typeId: String,
     val params: Map<String, ParamValue>,
+    /** Only for "Choose your task": ids of the variants offered. */
+    val options: List<String> = emptyList(),
+)
+
+/** Reward rule: every [minutes] of foreground time in app [pkg] earns [tokens]. */
+data class RewardRule(
+    val pkg: String,
+    val label: String,
+    val minutes: Double,
+    val tokens: Int,
 )
 
 /** (T4) Ordered list of task variants. Empty = free pass. */
@@ -78,12 +88,14 @@ data class Config(
     val interruptionVariants: List<InterruptionVariant> = emptyList(),
     val stageSequences: List<StageSequence> = emptyList(),
     val groups: List<AppGroup> = emptyList(),
+    val rewardRules: List<RewardRule> = emptyList(),
 ) {
     fun taskVariant(id: String?) = taskVariants.find { it.id == id }
     fun taskSequence(id: String?) = taskSequences.find { it.id == id }
     fun interruptionVariant(id: String?) = interruptionVariants.find { it.id == id }
     fun stageSequence(id: String?) = stageSequences.find { it.id == id }
     fun group(id: String?) = groups.find { it.id == id }
+    fun rewardRule(pkg: String?) = rewardRules.find { it.pkg == pkg }
 
     /** Each app is in at most one group. */
     fun groupForPackage(pkg: String): AppGroup? = groups.find { pkg in it.packages }
@@ -92,6 +104,7 @@ data class Config(
     fun usagesOf(id: String): List<String> {
         val out = mutableListOf<String>()
         taskSequences.filter { id in it.steps }.forEach { out += "Task sequence \"${it.name}\"" }
+        taskVariants.filter { id in it.options }.forEach { out += "Options of \"${it.name}\"" }
         stageSequences.forEach { ss ->
             ss.stages.forEachIndexed { i, st ->
                 if (st.taskSequenceId == id) out += "Stage ${i + 1} of \"${ss.name}\""

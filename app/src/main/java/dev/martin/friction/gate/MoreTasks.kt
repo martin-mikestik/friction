@@ -1,0 +1,782 @@
+package dev.martin.friction.gate
+
+import android.content.Context
+import android.hardware.Sensor
+import android.hardware.SensorEvent
+import android.hardware.SensorEventListener
+import android.hardware.SensorManager
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.gestures.waitForUpOrCancellation
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import dev.martin.friction.FLog
+import dev.martin.friction.FrictionAccessibilityService
+import dev.martin.friction.R
+import dev.martin.friction.data.Dictionary
+import dev.martin.friction.data.UsedWords
+import dev.martin.friction.data.WalletStore
+import dev.martin.friction.engine.Fate
+import dev.martin.friction.engine.Resolved
+import dev.martin.friction.engine.TaskTypes
+import dev.martin.friction.engine.Words
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withContext
+import kotlin.math.max
+import kotlin.math.roundToInt
+import kotlin.math.sqrt
+import kotlin.random.Random
+
+/** Token icon with a number next to it. */
+@Composable
+fun TokenBadge(count: Int, size: Dp = 22.dp, color: Color = Accent) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        Image(painterResource(R.drawable.ic_token), contentDescription = "tokens", modifier = Modifier.size(size))
+        Text("$count", color = color, fontSize = (size.value * 0.8f).sp, fontWeight = FontWeight.Bold)
+    }
+}
+
+private fun deadlineText(leftMs: Long) = "${(leftMs + 999) / 1000} s left"
+
+// ---------------------------------------------------------------- pay
+
+@Composable
+internal fun PayTask(params: Resolved, practice: Boolean, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val cost = (params[TaskTypes.COST] ?: 1.0).roundToInt().coerceAtLeast(0)
+    var done by remember { mutableStateOf(false) }
+    val balance = WalletStore.wallet.value.balance
+    val canPay = balance >= cost
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Title("Pay to pass.")
+        Image(painterResource(R.drawable.ic_token), contentDescription = null, modifier = Modifier.size(96.dp))
+        Text("$cost token${if (cost == 1) "" else "s"}", color = Accent, fontSize = 30.sp, fontWeight = FontWeight.Bold)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Caption("You have ")
+            TokenBadge(balance, 18.dp, Color.White)
+        }
+        if (!canPay) Caption("Not enough tokens.", Bad)
+        if (practice) Caption("(practice: nothing will be spent)")
+        Button(enabled = canPay && !done, onClick = {
+            if (done) return@Button
+            if (practice) {
+                done = true
+                cb(true, "practice: would pay $cost (balance $balance)")
+            } else if (WalletStore.spend(cost, "Pay task")) {
+                done = true
+                cb(true, "paid $cost, balance now ${WalletStore.balance}")
+            }
+        }) { Text("Pay $cost") }
+        OutlinedButton(enabled = !done, onClick = {
+            done = true
+            cb(false, if (canPay) "refused to pay $cost" else "couldn't pay $cost (balance $balance)")
+        }) { Text("Refuse") }
+    }
+}
+
+// ---------------------------------------------------------------- surrender
+
+@Composable
+internal fun SurrenderTask(params: Resolved, practice: Boolean, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val reward = (params[TaskTypes.REWARD] ?: 1.0).roundToInt().coerceAtLeast(0)
+    var done by remember { mutableStateOf(false) }
+    val t = rememberInfiniteTransition(label = "surrender")
+    val breathe by t.animateFloat(0.85f, 1f, infiniteRepeatable(tween(2600), RepeatMode.Reverse), label = "breathe")
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
+        Title("Let go?")
+        Canvas(Modifier.size(140.dp)) {
+            val r = size.minDimension / 2f
+            drawCircle(Color(0xFF5E7FA8).copy(alpha = 0.25f), radius = r * breathe)
+            drawCircle(Color(0xFF9DB8DA).copy(alpha = 0.5f), radius = r * 0.55f * breathe)
+        }
+        Caption("You could put the phone down now.\nThe app stays blocked for a while, and you're paid for it.")
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Caption("Reward: ")
+            TokenBadge(reward, 20.dp)
+        }
+        if (practice) Caption("(practice: no tokens, no block)")
+        Button(
+            enabled = !done,
+            colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF5E7FA8)),
+            onClick = {
+                done = true
+                if (!practice && reward > 0) {
+                    WalletStore.add(reward, "Surrender task")
+                    FrictionAccessibilityService.instance?.showTokens(reward)
+                }
+                cb(false, "surrendered (+$reward token${if (reward == 1) "" else "s"})")
+            },
+        ) { Text("Let go (+$reward)") }
+        OutlinedButton(enabled = !done, onClick = {
+            done = true
+            cb(true, "chose to proceed")
+        }) { Text("Proceed") }
+    }
+}
+
+// ---------------------------------------------------------------- uncertain fate
+
+@Composable
+internal fun UncertainTask(params: Resolved, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val mean = params[TaskTypes.MEAN] ?: 15.0
+    val variance = (params[TaskTypes.VARIANCE] ?: 25.0).coerceAtLeast(0.0)
+    val sd = sqrt(variance)
+    val hidden = remember { Fate.drawWait(mean, variance, Random.Default) }
+    var startedAt by remember { mutableLongStateOf(0L) }
+    var waited by remember { mutableStateOf<Double?>(null) }
+    var reported by remember { mutableStateOf(false) }
+    val pulse by rememberInfiniteTransition(label = "uncertain")
+        .animateFloat(0.4f, 1f, infiniteRepeatable(tween(1100), RepeatMode.Reverse), label = "pulse")
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(18.dp),
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
+        val w = waited
+        when {
+            startedAt == 0L -> {
+                Title("Uncertain fate.")
+                Text("%s s".format(fmt1(mean)), color = Accent, fontSize = 64.sp, fontWeight = FontWeight.Light)
+                Caption("On average. Fate's real time is hidden.\nStop before it and you fail.")
+                Button(onClick = {
+                    startedAt = now()
+                    FLog.d("Task", "uncertain: hidden=%.2fs mean=%.1f sd=%.2f".format(hidden, mean, sd))
+                }) { Text("Start") }
+            }
+            w == null -> {
+                Title("Waiting…")
+                Canvas(Modifier.size(120.dp)) {
+                    drawCircle(Accent.copy(alpha = 0.15f + 0.35f * pulse), radius = size.minDimension / 2f * (0.7f + 0.3f * pulse))
+                }
+                Caption("Average: ${fmt1(mean)} s")
+                Button(
+                    onClick = { waited = (now() - startedAt) / 1000.0 },
+                    modifier = Modifier.size(width = 200.dp, height = 64.dp),
+                ) { Text("Stop", fontSize = 22.sp) }
+            }
+            else -> {
+                val passed = w >= hidden
+                Title(if (passed) "Fate was earlier. Passed." else "Too early. Failed.")
+                FateChart(mean, sd, hidden, w, Modifier.fillMaxWidth().height(200.dp))
+                Legend(Accent, "Fate's hidden time: ${fmt1(hidden)} s")
+                Legend(Color.White, "You waited: ${fmt1(w)} s")
+                Legend(Good, "Chance of passing with that wait: ${(Fate.cdf(w, mean, sd) * 100).roundToInt()} %")
+                Button(enabled = !reported, onClick = {
+                    reported = true
+                    cb(passed, "waited %.2fs, hidden %.2fs (mean %.1f, sd %.2f)".format(w, hidden, mean, sd))
+                }) { Text("Continue") }
+            }
+        }
+    }
+}
+
+private fun fmt1(v: Double) = if (v == Math.floor(v) && v < 1e6) v.toLong().toString() else "%.1f".format(v)
+
+@Composable
+private fun Legend(color: Color, text: String) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Box(Modifier.size(12.dp).clip(RoundedCornerShape(3.dp)).background(color))
+        Text(text, color = Color(0xFFDDDDDD), fontSize = 15.sp)
+    }
+}
+
+/** The normal curve, the area you "bought" by waiting (green), fate's draw (gold) and your stop (white). */
+@Composable
+private fun FateChart(mean: Double, sd: Double, hidden: Double, waited: Double, modifier: Modifier) {
+    Canvas(modifier) {
+        val padB = 26.dp.toPx()
+        val w = size.width
+        val h = size.height - padB
+        val lo = max(0.0, mean - 4 * sd).let { if (sd == 0.0) 0.0 else it }
+        val hi = maxOf(mean + 4 * sd, hidden, waited, mean * 1.2, 1.0) * 1.05
+        fun xOf(v: Double) = ((v - lo) / (hi - lo)).toFloat().coerceIn(0f, 1f) * w
+        val peak = if (sd > 0) Fate.pdf(mean, mean, sd) else 1.0
+        fun yOf(d: Double) = h - (d / peak).toFloat() * h * 0.92f
+
+        drawLine(Color(0xFF555555), Offset(0f, h), Offset(w, h), strokeWidth = 2f)
+        if (sd > 0) {
+            val steps = 220
+            val curve = Path()
+            val filled = Path()
+            filled.moveTo(xOf(lo), h)
+            for (i in 0..steps) {
+                val v = lo + (hi - lo) * i / steps
+                val x = xOf(v)
+                val y = yOf(Fate.pdf(v, mean, sd))
+                if (i == 0) curve.moveTo(x, y) else curve.lineTo(x, y)
+                if (v <= waited) filled.lineTo(x, y)
+            }
+            filled.lineTo(xOf(minOf(waited, hi)), h)
+            filled.close()
+            drawPath(filled, Good.copy(alpha = 0.35f))
+            drawPath(curve, Color(0xFFBBBBBB), style = Stroke(width = 3f))
+        } else {
+            drawLine(Color(0xFFBBBBBB), Offset(xOf(mean), h), Offset(xOf(mean), h * 0.08f), strokeWidth = 4f)
+        }
+        // fate's draw
+        drawLine(Accent, Offset(xOf(hidden), h), Offset(xOf(hidden), 0f), strokeWidth = 5f)
+        // your stop
+        drawLine(
+            Color.White, Offset(xOf(waited), h), Offset(xOf(waited), 0f), strokeWidth = 4f,
+            pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f, 10f)),
+        )
+        // axis labels
+        val paint = android.graphics.Paint().apply {
+            color = Color(0xFF999999).toArgb()
+            textSize = 12.dp.toPx()
+            isAntiAlias = true
+            textAlign = android.graphics.Paint.Align.CENTER
+        }
+        val labels = listOf(lo, mean, hi / 1.05).distinct()
+        labels.forEach { v ->
+            drawContext.canvas.nativeCanvas.drawText("${fmt1(Math.round(v * 10) / 10.0)} s", xOf(v).coerceIn(30f, w - 30f), h + padB - 6f, paint)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- words
+
+@Composable
+internal fun WordsTask(params: Resolved, practice: Boolean, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val context = LocalContext.current
+    val count = (params[TaskTypes.COUNT] ?: 5.0).roundToInt().coerceAtLeast(1)
+    val minLen = (params[TaskTypes.MIN_LENGTH] ?: 4.0).roundToInt().coerceAtLeast(1)
+    val deadlineMs = ((params[TaskTypes.DEADLINE] ?: 0.0) * 1000).toLong()
+    val dictionary by produceState<Set<String>?>(null) { value = withContext(Dispatchers.IO) { Dictionary.get(context) } }
+    var input by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    var timeLeft by remember { mutableLongStateOf(deadlineMs) }
+    val focus = remember { FocusRequester() }
+
+    val words = Words.split(input)
+    val short = words.filter { it.length < minLen }.distinct()
+
+    fun submit() {
+        val dict = dictionary ?: return
+        if (done || words.size != count || short.isNotEmpty()) return
+        done = true
+        val res = Words.check(words, dict, UsedWords.snapshot())
+        if (!practice) UsedWords.addAll(res.newlyUsed)
+        val parts = mutableListOf<String>()
+        if (res.repeated.isNotEmpty()) parts += "already used: ${res.repeated.joinToString(", ")}"
+        if (res.unknown.isNotEmpty()) parts += "not in the dictionary: ${res.unknown.joinToString(", ")}"
+        cb(res.passed, if (res.passed) "new words: ${words.joinToString(" ")}" else parts.joinToString("; ").replaceFirstChar { it.uppercase() })
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            focus.requestFocus()
+        } catch (_: Exception) {
+        }
+        if (deadlineMs <= 0) return@LaunchedEffect
+        val start = now()
+        while (!done) {
+            timeLeft = (deadlineMs - (now() - start)).coerceAtLeast(0)
+            if (timeLeft <= 0) {
+                done = true
+                cb(false, "deadline passed with ${Words.split(input).size}/$count words")
+                return@LaunchedEffect
+            }
+            delay(200)
+        }
+    }
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
+        Title("$count new word${if (count == 1) "" else "s"}.")
+        Caption("English words you have never entered in a Words task before, at least $minLen letters each. " +
+            "Separate them with spaces.")
+        if (deadlineMs > 0) Caption(deadlineText(timeLeft))
+        if (practice) Caption("(practice: your words won't be used up)")
+        OutlinedTextField(
+            value = input,
+            onValueChange = { if (!done) input = it },
+            textStyle = TextStyle(color = Color.White, fontSize = 20.sp),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.None, autoCorrectEnabled = false,
+                keyboardType = KeyboardType.Text, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 110.dp).focusRequester(focus),
+        )
+        Caption("${words.size} / $count", if (words.size == count) Good else Color(0xFFCCCCCC))
+        if (short.isNotEmpty()) Caption("Too short: ${short.joinToString(", ")}", Bad)
+        if (words.size > count) Caption("Too many words.", Bad)
+        Button(enabled = !done && dictionary != null && words.size == count && short.isEmpty(), onClick = { submit() }) {
+            Text(if (dictionary == null) "Loading dictionary…" else "Submit")
+        }
+    }
+}
+
+// ---------------------------------------------------------------- hold still
+
+private class StillHolder {
+    @Volatile var motion = 0f
+    val gravity = FloatArray(3)
+    var primed = 0
+}
+
+@Composable
+internal fun StillTask(params: Resolved, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val needMs = ((params[TaskTypes.SECONDS] ?: 20.0) * 1000).toLong()
+    val sensitivity = (params[TaskTypes.SENSITIVITY] ?: 5.0).toFloat().coerceIn(1f, 10f)
+    // 1 → 1.6 m/s² of movement allowed, 10 → 0.06
+    val threshold = 1.6f * Math.pow(0.06 / 1.6, ((sensitivity - 1f) / 9f).toDouble()).toFloat()
+    val deadlineMs = ((params[TaskTypes.DEADLINE] ?: 90.0) * 1000).toLong()
+    val context = LocalContext.current
+    val holder = remember { StillHolder() }
+    var sensorOk by remember { mutableStateOf(true) }
+
+    DisposableEffect(Unit) {
+        val sm = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager
+        val sensor = sm.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val listener = object : SensorEventListener {
+            override fun onSensorChanged(e: SensorEvent) {
+                val g = holder.gravity
+                if (holder.primed < 10) {
+                    for (i in 0..2) g[i] = e.values[i]
+                    holder.primed++
+                    return
+                }
+                var sum = 0f
+                for (i in 0..2) {
+                    g[i] = 0.92f * g[i] + 0.08f * e.values[i]
+                    val d = e.values[i] - g[i]
+                    sum += d * d
+                }
+                val m = sqrt(sum)
+                if (m > holder.motion) holder.motion = m
+            }
+
+            override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+        }
+        if (sensor == null) sensorOk = false else sm.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_GAME)
+        onDispose { sm.unregisterListener(listener) }
+    }
+
+    var still by remember { mutableLongStateOf(0L) }
+    var timeLeft by remember { mutableLongStateOf(deadlineMs) }
+    var moved by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(Unit) {
+        if (!sensorOk) {
+            cb(false, "no accelerometer")
+            return@LaunchedEffect
+        }
+        delay(600) // let the filter settle
+        holder.motion = 0f
+        val start = now()
+        var last = start
+        while (true) {
+            delay(100)
+            val t = now()
+            val dt = t - last
+            last = t
+            val m = holder.motion
+            holder.motion = 0f
+            if (m > threshold) {
+                if (still > 1000) moved++
+                still = 0
+            } else {
+                still += dt
+            }
+            if (still >= needMs) {
+                cb(true, "still for ${needMs}ms after $moved restart(s)")
+                return@LaunchedEffect
+            }
+            if (deadlineMs > 0) {
+                timeLeft = (deadlineMs - (t - start)).coerceAtLeast(0)
+                if (timeLeft <= 0) {
+                    cb(false, "deadline passed (best still streak ended, $moved restart(s))")
+                    return@LaunchedEffect
+                }
+            }
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Title("Hold still.")
+        Caption("Put the phone down and don't touch it.")
+        CircularProgressIndicator(
+            progress = { (still.toFloat() / needMs).coerceIn(0f, 1f) },
+            modifier = Modifier.size(160.dp),
+            color = Good,
+            strokeWidth = 8.dp,
+        )
+        Caption("${((needMs - still).coerceAtLeast(0) + 999) / 1000} s to go")
+        if (moved > 0) Caption("Moved – starting over (×$moved)", Bad)
+        if (deadlineMs > 0) Caption(deadlineText(timeLeft))
+    }
+}
+
+// ---------------------------------------------------------------- math
+
+private data class Problem(val text: String, val answer: Long)
+
+private fun makeProblem(difficulty: Int, rng: Random): Problem = when (difficulty) {
+    0 -> if (rng.nextBoolean()) {
+        val a = rng.nextInt(2, 20); val b = rng.nextInt(2, 20); Problem("$a + $b", (a + b).toLong())
+    } else {
+        val a = rng.nextInt(10, 30); val b = rng.nextInt(1, a); Problem("$a − $b", (a - b).toLong())
+    }
+    1 -> when (rng.nextInt(3)) {
+        0 -> { val a = rng.nextInt(12, 40); val b = rng.nextInt(3, 10); Problem("$a × $b", (a * b).toLong()) }
+        1 -> { val a = rng.nextInt(25, 99); val b = rng.nextInt(25, 99); Problem("$a + $b", (a + b).toLong()) }
+        else -> { val a = rng.nextInt(60, 150); val b = rng.nextInt(15, 60); Problem("$a − $b", (a - b).toLong()) }
+    }
+    else -> if (rng.nextInt(3) < 2) {
+        val a = rng.nextInt(13, 70); val b = rng.nextInt(13, 70); Problem("$a × $b", (a.toLong() * b))
+    } else {
+        val b = rng.nextInt(6, 25); val q = rng.nextInt(12, 60); Problem("${b * q} ÷ $b", q.toLong())
+    }
+}
+
+@Composable
+internal fun MathTask(params: Resolved, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val count = (params[TaskTypes.COUNT] ?: 3.0).roundToInt().coerceAtLeast(1)
+    val difficulty = (params[TaskTypes.DIFFICULTY] ?: 1.0).roundToInt()
+    val deadlineMs = ((params[TaskTypes.DEADLINE] ?: 60.0) * 1000).toLong()
+    val problems = remember { List(count) { makeProblem(difficulty, Random.Default) } }
+    var index by remember { mutableIntStateOf(0) }
+    var input by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    var timeLeft by remember { mutableLongStateOf(deadlineMs) }
+    val focus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+
+    fun submit() {
+        if (done || input.isBlank()) return
+        val p = problems[index]
+        val given = input.trim().toLongOrNull()
+        if (given != p.answer) {
+            done = true
+            cb(false, "${p.text} = ${p.answer}, you wrote ${input.trim()}")
+            return
+        }
+        input = ""
+        if (index == problems.lastIndex) {
+            done = true
+            cb(true, "solved $count problem(s)")
+        } else {
+            index++
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        try {
+            focus.requestFocus()
+            keyboard?.show()
+        } catch (_: Exception) {
+        }
+        if (deadlineMs <= 0) return@LaunchedEffect
+        val start = now()
+        while (!done) {
+            timeLeft = (deadlineMs - (now() - start)).coerceAtLeast(0)
+            if (timeLeft <= 0) {
+                done = true
+                cb(false, "deadline passed at problem ${index + 1}/$count")
+                return@LaunchedEffect
+            }
+            delay(200)
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Title("Solve.")
+        Caption("Problem ${index + 1} of $count" + if (deadlineMs > 0) " · ${deadlineText(timeLeft)}" else "")
+        Text(problems[index].text + " =", color = Accent, fontSize = 40.sp, fontFamily = FontFamily.Monospace)
+        OutlinedTextField(
+            value = input,
+            onValueChange = { v -> if (v.length <= 12 && v.all { it.isDigit() || it == '-' }) input = v },
+            singleLine = true,
+            textStyle = TextStyle(color = Color.White, fontSize = 26.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { submit() }),
+            modifier = Modifier.width(220.dp).focusRequester(focus),
+        )
+        Button(enabled = !done && input.isNotBlank(), onClick = { submit() }) { Text("Answer") }
+    }
+}
+
+// ---------------------------------------------------------------- reflex
+
+@Composable
+internal fun ReflexTask(params: Resolved, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val rounds = (params[TaskTypes.ROUNDS] ?: 3.0).roundToInt().coerceAtLeast(1)
+    val windowMs = (params[TaskTypes.WINDOW] ?: 600.0).toLong()
+    var round by remember { mutableIntStateOf(0) }
+    var greenAt by remember { mutableLongStateOf(0L) } // 0 = still waiting for green
+    var done by remember { mutableStateOf(false) }
+    val times = remember { mutableListOf<Long>() }
+
+    // One effect per round: wait a random time, turn green, then fail if no tap in time.
+    LaunchedEffect(round) {
+        greenAt = 0L
+        delay(Random.nextLong(1500, 5000))
+        if (done) return@LaunchedEffect
+        greenAt = now()
+        delay(windowMs)
+        if (!done && greenAt != 0L) {
+            done = true
+            cb(false, "too slow in round ${round + 1} (limit ${windowMs}ms; earlier: $times)")
+        }
+    }
+
+    fun tap() {
+        if (done) return
+        val g = greenAt
+        if (g == 0L) {
+            done = true
+            cb(false, "tapped too early in round ${round + 1}")
+            return
+        }
+        val rt = now() - g
+        if (rt > windowMs) return // the timeout above reports it
+        times += rt
+        greenAt = 0L
+        if (round == rounds - 1) {
+            done = true
+            cb(true, "reaction times ms: $times")
+        } else {
+            round++
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Title("Reflex.")
+        Caption("Round ${round + 1} of $rounds · tap when it turns green (within $windowMs ms)")
+        val green = greenAt != 0L
+        Box(
+            Modifier.size(260.dp).clip(RoundedCornerShape(24.dp))
+                .background(if (green) Good else Color(0xFF3A3F47))
+                .pointerInput(Unit) { detectTapGestures(onPress = { tap() }) },
+            contentAlignment = Alignment.Center,
+        ) {
+            Text(if (green) "TAP!" else "wait…", color = if (green) Color.Black else Color(0xFFAAAAAA), fontSize = 30.sp,
+                fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- memory
+
+@Composable
+internal fun MemoryTask(params: Resolved, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val length = (params[TaskTypes.LENGTH] ?: 7.0).roundToInt().coerceIn(1, 30)
+    val showMs = ((params[TaskTypes.SHOW_TIME] ?: 3.0) * 1000).toLong()
+    val target = remember { (1..length).map { Random.nextInt(10) }.joinToString("") }
+    var showing by remember { mutableStateOf(true) }
+    var input by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+
+    LaunchedEffect(Unit) {
+        delay(showMs)
+        showing = false
+        delay(100)
+        try {
+            focus.requestFocus()
+        } catch (_: Exception) {
+        }
+    }
+
+    fun submit() {
+        if (done || showing) return
+        done = true
+        cb(input == target, "typed '$input', was '$target'")
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Title(if (showing) "Remember this." else "What was it?")
+        if (showing) {
+            Text(target.chunked(3).joinToString(" "), color = Accent, fontSize = 38.sp, fontFamily = FontFamily.Monospace,
+                letterSpacing = 2.sp, textAlign = TextAlign.Center)
+        } else {
+            OutlinedTextField(
+                value = input,
+                onValueChange = { v -> if (v.length <= length && v.all { it.isDigit() }) input = v },
+                singleLine = true,
+                textStyle = TextStyle(color = Color.White, fontSize = 28.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center),
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.NumberPassword, imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { submit() }),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp).focusRequester(focus),
+            )
+            Caption("${input.length} / $length")
+            Button(enabled = !done && input.length == length, onClick = { submit() }) { Text("Submit") }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- press and hold
+
+@Composable
+internal fun PressTask(params: Resolved, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val needMs = ((params[TaskTypes.SECONDS] ?: 15.0) * 1000).toLong()
+    var pressing by remember { mutableStateOf(false) }
+    var pressedAt by remember { mutableLongStateOf(0L) }
+    var progress by remember { mutableFloatStateOf(0f) }
+    var done by remember { mutableStateOf(false) }
+
+    LaunchedEffect(pressing) {
+        if (!pressing) return@LaunchedEffect
+        while (pressing && !done) {
+            val held = now() - pressedAt
+            progress = (held.toFloat() / needMs).coerceIn(0f, 1f)
+            if (held >= needMs) {
+                done = true
+                cb(true, "held ${needMs}ms")
+                return@LaunchedEffect
+            }
+            delay(50)
+        }
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+        Title("Press and hold.")
+        Caption(if (!pressing) "Hold the circle for ${fmt1(needMs / 1000.0)} s. Letting go early is a fail."
+            else "${((needMs - (progress * needMs).toLong()).coerceAtLeast(0) + 999) / 1000} s to go. Don't let go.")
+        Box(
+            Modifier.size(220.dp).pointerInput(Unit) {
+                awaitEachGesture {
+                    awaitFirstDown()
+                    if (done) return@awaitEachGesture
+                    pressedAt = now()
+                    pressing = true
+                    waitForUpOrCancellation()
+                    val held = now() - pressedAt
+                    pressing = false
+                    if (!done && held < needMs) {
+                        done = true
+                        cb(false, "let go after ${held}ms of ${needMs}ms")
+                    }
+                }
+            },
+            contentAlignment = Alignment.Center,
+        ) {
+            Canvas(Modifier.size(220.dp)) {
+                val r = size.minDimension / 2f
+                drawCircle(if (pressing) Accent.copy(alpha = 0.35f) else Color(0xFF3A3F47), radius = r)
+                drawArc(Good, -90f, 360f * progress, useCenter = false, style = Stroke(width = 14f))
+            }
+            Text(if (pressing) "${(progress * 100).roundToInt()} %" else "HOLD", color = Color.White, fontSize = 26.sp,
+                fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- justify
+
+@Composable
+internal fun JustifyTask(params: Resolved, onResult: TaskResult) {
+    val cb by rememberUpdatedState(onResult)
+    val minChars = (params[TaskTypes.MIN_CHARS] ?: 60.0).roundToInt().coerceAtLeast(1)
+    var input by remember { mutableStateOf("") }
+    var done by remember { mutableStateOf(false) }
+    val focus = remember { FocusRequester() }
+    LaunchedEffect(Unit) {
+        try {
+            focus.requestFocus()
+        } catch (_: Exception) {
+        }
+    }
+    val len = input.trim().length
+
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+        modifier = Modifier.padding(horizontal = 8.dp),
+    ) {
+        Title("Why?")
+        Caption("Write down why you want to open it right now. At least $minChars characters. No pasting.")
+        OutlinedTextField(
+            value = input,
+            // Blocks pasting a big chunk; normal typing and word suggestions still work.
+            onValueChange = { v -> if (!done && v.length - input.length <= 25) input = v },
+            textStyle = TextStyle(color = Color.White, fontSize = 17.sp),
+            keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 140.dp).focusRequester(focus),
+        )
+        Caption("$len / $minChars", if (len >= minChars) Good else Color(0xFFCCCCCC))
+        Button(enabled = !done && len >= minChars, onClick = {
+            done = true
+            cb(true, "reason: ${input.trim()}")
+        }) { Text("Submit") }
+    }
+}

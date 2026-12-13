@@ -5,9 +5,9 @@ used up its free time for the day, opening it requires passing a sequence of tas
 may fail anyway. See **[SPEC.md](SPEC.md)** for the concepts and rules.
 
 Code map:
-- `engine/`: pure Kotlin rules (stages, sessions, blocks, interruptions, usage maths). Unit-tested in `app/src/test`.
-- `data/`: JSON config/state files and the stats log.
-- `service/` + `FrictionAccessibilityService`: watches the foreground app and applies the rules.
+- `engine/`: pure Kotlin rules (stages, sessions, blocks, interruptions, usage maths, tokens, words, fate). Unit-tested in `app/src/test`.
+- `data/`: JSON config/state files, the wallet, used words, the dictionary and the stats log.
+- `service/` + `FrictionAccessibilityService`: watches the foreground app, applies the rules, counts reward-app time and plays the token animation.
 - `FrictionActivity` + `gate/`: the task-sequence and block screens, and the tasks themselves.
 - `MainActivity` + `ui/`: configuration screens.
 
@@ -83,6 +83,18 @@ repo's releases and update the app for you. A private repo needs a GitHub token 
 2. **Display over other apps**: a fallback that lets Friction open its screen from the background.
 3. **Unrestricted battery**: helps keep Samsung from killing the service.
 4. **Usage access**: measures today's usage per group (decides the stage).
+
+## Testing checklist (v0.3: tokens and new tasks)
+
+- [ ] Home → **Tokens** → New → pick Anki, "every 1 min → 1 token" (short, for testing) → Save.
+- [ ] Open Anki for a minute: the coin animation plays over Anki and the balance goes up. Leaving Anki pauses the count.
+- [ ] Tokens → "Debug: +5 tokens". Task variants → New → **Pay** (cost 2) → Save & try: Pay works, balance unchanged (practice).
+- [ ] Put a Pay task into a sequence and run it for real: Pay spends the tokens; Refuse blocks the group.
+- [ ] **Surrender** in a real sequence: "Let go" blocks the group and plays the coin animation.
+- [ ] **Uncertain fate**: Start → Stop; the chart (curve, gold line = fate, dashed white = you) stays until Continue.
+- [ ] **Choose your task** with 2–3 options: pick one, it runs in that step.
+- [ ] **Words**: enter words, then repeat one in the next run → fails and names the word. Tokens screen shows how many words are used up.
+- [ ] Try Hold still, Math, Reflex, Memory, Press and hold, Justify via Save & try.
 
 ## Testing checklist (v0.2)
 

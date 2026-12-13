@@ -15,6 +15,9 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.material3.Button
@@ -47,6 +50,7 @@ import dev.martin.friction.gate.TaskHost
 import dev.martin.friction.service.GateController
 import dev.martin.friction.service.GateGuard
 import dev.martin.friction.service.SequenceOutcome
+import dev.martin.friction.ui.summarize
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
@@ -61,7 +65,9 @@ class FrictionActivity : ComponentActivity() {
 
     private sealed class Phase {
         object Intro : Phase()
-        data class Running(val index: Int, val runId: Long, val typeId: String, val params: Resolved) : Phase()
+        data class Running(val index: Int, val runId: Long, val variant: TaskVariant, val params: Resolved) : Phase()
+        /** "Choose your task": the user picks one of [options]; the pick then runs as step [index]. */
+        data class Choosing(val index: Int, val chooser: TaskVariant, val options: List<TaskVariant>) : Phase()
         data class Between(val passedIndex: Int) : Phase()
         data class Failed(val index: Int, val reason: String) : Phase()
         object Passed : Phase()
@@ -123,17 +129,45 @@ class FrictionActivity : ComponentActivity() {
 
     private fun startTask(index: Int) {
         val v = steps[index]
+        if (index == 0) sequenceStartedAt = SystemClock.elapsedRealtime()
+        if (TaskTypes.hasOptions(v.typeId)) {
+            val cfg = ConfigStore.current
+            val options = v.options.mapNotNull { cfg.taskVariant(it) }.filter { !TaskTypes.hasOptions(it.typeId) }
+            FLog.i(AREA, "task ${index + 1}/${steps.size} '${v.name}' offers ${options.map { it.name }}")
+            phase = Phase.Choosing(index, v, options)
+            return
+        }
+        run(index, v)
+    }
+
+    private fun run(index: Int, v: TaskVariant) {
         val type = TaskTypes.byId(v.typeId)
         val params = if (type != null) resolveAll(type.params, v.params, Random.Default) else emptyMap()
-        if (index == 0) sequenceStartedAt = SystemClock.elapsedRealtime()
         FLog.i(AREA, "task ${index + 1}/${steps.size} '${v.name}' (${v.typeId}) params=$params")
-        phase = Phase.Running(index, SystemClock.elapsedRealtime(), v.typeId, params)
+        phase = Phase.Running(index, SystemClock.elapsedRealtime(), v, params)
+    }
+
+    private fun choose(p: Phase.Choosing, picked: TaskVariant?) {
+        if (phase !== p || closing) return
+        if (picked == null) {
+            // Misconfigured chooser without options: nothing to do.
+            FLog.w(AREA, "'${p.chooser.name}' has no valid options -> counts as passed")
+            phase = Phase.Running(p.index, SystemClock.elapsedRealtime(), p.chooser, emptyMap())
+            onTaskResult((phase as Phase.Running).runId, true, "no options to choose from")
+            return
+        }
+        FLog.i(AREA, "'${p.chooser.name}': chose '${picked.name}'")
+        if (!practice) {
+            StatsLog.event("task_chosen", "group" to groupId, "sequence" to title, "index" to p.index,
+                "chooser" to p.chooser.name, "chosen" to picked.name)
+        }
+        run(p.index, picked)
     }
 
     private fun onTaskResult(runId: Long, passed: Boolean, detail: String) {
         val p = phase
         if (p !is Phase.Running || p.runId != runId || closing) return
-        val v = steps[p.index]
+        val v = p.variant
         FLog.i(AREA, "task ${p.index + 1} '${v.name}' -> ${if (passed) "PASS" else "FAIL"}: $detail")
         if (!practice) {
             StatsLog.event("task_result", "group" to groupId, "sequence" to title, "index" to p.index,
@@ -161,6 +195,7 @@ class FrictionActivity : ComponentActivity() {
         if (p is Phase.Failed || p is Phase.Passed || closing) return
         val index = when (p) {
             is Phase.Running -> p.index
+            is Phase.Choosing -> p.index
             is Phase.Between -> p.passedIndex
             else -> -1
         }
@@ -168,7 +203,8 @@ class FrictionActivity : ComponentActivity() {
         FLog.i(AREA, "sequence FAILED: $reason")
         if (!practice) {
             GateController.onSequenceResult(groupId, sequenceId, SequenceOutcome.FAILED, "task ${index + 1}: $reason")
-            handler.postDelayed({ goHome("after failure") }, 2500)
+            // Long reasons (e.g. which words were already used) stay up longer so they can be read.
+            handler.postDelayed({ goHome("after failure") }, (2500L + 40L * reason.length).coerceAtMost(9000L))
         }
     }
 
@@ -185,7 +221,7 @@ class FrictionActivity : ComponentActivity() {
             MODE_PRACTICE -> closeToApp()
             else -> when (phase) {
                 Phase.Intro -> letGo("back on intro")
-                is Phase.Running, is Phase.Between -> fail("pressed Back")
+                is Phase.Running, is Phase.Choosing, is Phase.Between -> fail("pressed Back")
                 is Phase.Failed -> goHome("back after failure")
                 Phase.Passed -> {}
             }
@@ -197,7 +233,7 @@ class FrictionActivity : ComponentActivity() {
         if (isFinishing || closing) return
         when {
             mode == MODE_SEQUENCE && phase == Phase.Intro -> letGo("left the intro screen")
-            mode == MODE_SEQUENCE && (phase is Phase.Running || phase is Phase.Between) -> {
+            mode == MODE_SEQUENCE && (phase is Phase.Running || phase is Phase.Choosing || phase is Phase.Between) -> {
                 fail("left the screen (home/recents/screen off/call)")
                 goHome("left during sequence")
             }
@@ -246,11 +282,34 @@ class FrictionActivity : ComponentActivity() {
                     Button(onClick = { if (steps.isEmpty()) closeToApp() else startTask(0) }) { Text("Start") }
                     OutlinedButton(onClick = { letGo("Let Go on intro") }) { Text("Let Go") }
                 }
-                is Phase.Running -> Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Small("Task ${p.index + 1} of ${steps.size} · ${steps[p.index].name}")
+                is Phase.Running -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    val stepName = steps[p.index].name
+                    Small("Task ${p.index + 1} of ${steps.size} · " + if (stepName == p.variant.name) stepName else "$stepName → ${p.variant.name}")
                     Box(Modifier.padding(top = 24.dp)) {
                         key(p.runId) {
-                            TaskHost(p.typeId, p.params) { passed, detail -> onTaskResult(p.runId, passed, detail) }
+                            TaskHost(p.variant.typeId, p.params, practice) { passed, detail -> onTaskResult(p.runId, passed, detail) }
+                        }
+                    }
+                }
+                is Phase.Choosing -> Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.verticalScroll(rememberScrollState()),
+                ) {
+                    Small("Task ${p.index + 1} of ${steps.size} · ${p.chooser.name}")
+                    Big("Choose your task.")
+                    if (p.options.isEmpty()) {
+                        Button(onClick = { choose(p, null) }) { Text("Continue") }
+                    }
+                    p.options.forEach { o ->
+                        OutlinedButton(onClick = { choose(p, o) }, modifier = Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(vertical = 6.dp)) {
+                                Text(o.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                                Text(summarize(TaskTypes.byId(o.typeId), o.params), color = Color(0xFFAAAAAA), fontSize = 13.sp)
+                            }
                         }
                     }
                 }

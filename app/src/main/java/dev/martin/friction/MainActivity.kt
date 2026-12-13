@@ -23,6 +23,8 @@ import dev.martin.friction.ui.InterruptionVariantEditScreen
 import dev.martin.friction.ui.InterruptionVariantsScreen
 import dev.martin.friction.ui.LogScreen
 import dev.martin.friction.ui.Nav
+import dev.martin.friction.ui.RewardRuleEditScreen
+import dev.martin.friction.ui.RewardsScreen
 import dev.martin.friction.ui.Screen
 import dev.martin.friction.ui.SetupScreen
 import dev.martin.friction.ui.StageSequenceEditScreen
@@ -64,6 +66,8 @@ class MainActivity : ComponentActivity() {
                         is Screen.TaskVariantEdit -> TaskVariantEditScreen(nav, s.id, s.typeId)
                         Screen.InterruptionVariants -> InterruptionVariantsScreen(nav)
                         is Screen.InterruptionVariantEdit -> InterruptionVariantEditScreen(nav, s.id, s.typeId)
+                        Screen.Rewards -> RewardsScreen(nav)
+                        is Screen.RewardRuleEdit -> RewardRuleEditScreen(nav, s.pkg)
                     }
                     }
                 }
