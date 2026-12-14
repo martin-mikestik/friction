@@ -61,6 +61,9 @@ object TaskIcons {
         TaskTypes.RANDOM -> R.drawable.ic_task_random
         TaskTypes.CHOICE_REFLEX -> R.drawable.ic_task_choicereflex
         TaskTypes.ROTATION -> R.drawable.ic_task_rotation
+        TaskTypes.LASERS -> R.drawable.ic_task_lasers
+        TaskTypes.BALANCE -> R.drawable.ic_task_balance
+        TaskTypes.SLINGSHOT -> R.drawable.ic_task_slingshot
         else -> R.drawable.ic_task_dice
     }
 }

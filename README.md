@@ -84,6 +84,12 @@ repo's releases and update the app for you. A private repo needs a GitHub token 
 3. **Unrestricted battery**: helps keep Samsung from killing the service.
 4. **Usage access**: measures today's usage per group (decides the stage).
 
+## Testing checklist (v0.9)
+
+- [ ] Laser field: hold the ring to start; touching a beam or lifting the finger fails; the page doesn't scroll while you drag.
+- [ ] Balance pole: tilting right moves the cart right; the pole can be kept up at length 5, gusts 4.
+- [ ] Slingshot: drag back and release; earlier shots stay faint; a level appears within a second.
+
 ## Testing checklist (v0.8)
 
 - [ ] Choose your task: icons in a row; tap = panel with settings; ✓ chooses; tapping the background closes it.

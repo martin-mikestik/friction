@@ -98,6 +98,9 @@ fun TaskHost(typeId: String, params: Resolved, practice: Boolean, onResult: Task
         TaskTypes.FACTOR -> FactorTask(params, onResult)
         TaskTypes.CHOICE_REFLEX -> ChoiceReflexTask(params, onResult)
         TaskTypes.ROTATION -> RotationTask(params, onResult)
+        TaskTypes.LASERS -> LaserTask(params, onResult)
+        TaskTypes.BALANCE -> BalanceTask(params, onResult)
+        TaskTypes.SLINGSHOT -> SlingshotTask(params, onResult)
         else -> {
             val cb by rememberUpdatedState(onResult)
             LaunchedEffect(Unit) { cb(false, "unknown task type $typeId") }

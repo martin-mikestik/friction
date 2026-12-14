@@ -31,6 +31,9 @@ object TaskTypes {
     const val RANDOM = "random"
     const val CHOICE_REFLEX = "choicereflex"
     const val ROTATION = "rotation"
+    const val LASERS = "lasers"
+    const val BALANCE = "balance"
+    const val SLINGSHOT = "slingshot"
 
     // variable keys
     const val SECONDS = "seconds"
@@ -59,8 +62,14 @@ object TaskTypes {
     const val CHOICES = "choices"
     const val NOGO = "nogo"
     const val AXES = "axes"
+    const val SPEED = "speed"
+    const val GUSTS = "gusts"
+    const val PLANETS = "planets"
+    const val ATTEMPTS = "attempts"
+    const val TARGET_SIZE = "targetSize"
 
     val CHARSETS = listOf("Letters", "Digits", "Letters + digits", "Look-alikes (l1I|O0o…)")
+    val TARGET_SIZES = listOf("Small", "Medium", "Large")
     val DIFFICULTIES = listOf("Easy (7 + 5)", "Medium (23 × 4)", "Hard (47 × 38)")
 
     /** Types whose variant carries a list of other variants ([TaskVariant.options]). */
@@ -187,6 +196,35 @@ object TaskTypes {
                 ParamSpec(AXES, "Rotation", ParamKind.CHOICE, fixed(1.0), 0.0, (MentalRotation.AXES.size - 1).toDouble(),
                     choices = MentalRotation.AXES),
                 ParamSpec(DEADLINE, "Time per pair", ParamKind.NUMBER, fixed(0.0), 0.0, 600.0, "s", help = "0 = no limit"),
+            ),
+        ),
+        TypeDef(
+            LASERS, "Laser field",
+            "Keep a finger on the screen while laser beams sweep, slide and flash across it. Touching a beam or lifting the finger is a fail.",
+            listOf(
+                ParamSpec(SECONDS, "Survive for", ParamKind.NUMBER, fixed(20.0), 3.0, 300.0, "s"),
+                ParamSpec(COUNT, "Beams", ParamKind.INTEGER, fixed(3.0), 1.0, 8.0),
+                ParamSpec(SPEED, "Speed", ParamKind.INTEGER, fixed(5.0), 1.0, 10.0, "/10"),
+            ),
+        ),
+        TypeDef(
+            BALANCE, "Balance pole",
+            "Tilt the phone to move a cart and keep the pole on it upright. Gusts push it now and then. If it falls, it's a fail.",
+            listOf(
+                ParamSpec(SECONDS, "Keep it up for", ParamKind.NUMBER, fixed(20.0), 3.0, 300.0, "s"),
+                ParamSpec(LENGTH, "Pole length", ParamKind.INTEGER, fixed(5.0), 1.0, 10.0, "/10",
+                    help = "Shorter poles fall faster: 1 is very hard, 10 is relaxed."),
+                ParamSpec(GUSTS, "Gusts", ParamKind.INTEGER, fixed(4.0), 0.0, 10.0, "/10"),
+            ),
+        ),
+        TypeDef(
+            SLINGSHOT, "Slingshot",
+            "Drag back and release to launch a probe; planets bend its path. Hit the target within the allowed attempts.",
+            listOf(
+                ParamSpec(COUNT, "Levels", ParamKind.INTEGER, fixed(1.0), 1.0, 10.0),
+                ParamSpec(PLANETS, "Planets", ParamKind.INTEGER, fixed(3.0), 1.0, 5.0),
+                ParamSpec(ATTEMPTS, "Attempts per level", ParamKind.INTEGER, fixed(3.0), 1.0, 20.0),
+                ParamSpec(TARGET_SIZE, "Target", ParamKind.CHOICE, fixed(1.0), 0.0, 2.0, choices = TARGET_SIZES),
             ),
         ),
         TypeDef(
