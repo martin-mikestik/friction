@@ -58,6 +58,9 @@ object TaskIcons {
         TaskTypes.PRESS -> R.drawable.ic_task_press
         TaskTypes.JUSTIFY -> R.drawable.ic_task_justify
         TaskTypes.FACTOR -> R.drawable.ic_task_factor
+        TaskTypes.RANDOM -> R.drawable.ic_task_random
+        TaskTypes.CHOICE_REFLEX -> R.drawable.ic_task_choicereflex
+        TaskTypes.ROTATION -> R.drawable.ic_task_rotation
         else -> R.drawable.ic_task_dice
     }
 }

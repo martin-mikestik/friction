@@ -513,7 +513,6 @@ private fun makeProblem(difficulty: Int, rng: Random): Problem = when (difficult
 @Composable
 internal fun MathTask(params: Resolved, onResult: TaskResult) {
     val cb by rememberUpdatedState(onResult)
-    val context = LocalContext.current
     val count = (params[TaskTypes.COUNT] ?: 3.0).roundToInt().coerceAtLeast(1)
     val difficulty = (params[TaskTypes.DIFFICULTY] ?: 1.0).roundToInt()
     val deadlineMs = ((params[TaskTypes.DEADLINE] ?: 60.0) * 1000).toLong()
@@ -544,7 +543,6 @@ internal fun MathTask(params: Resolved, onResult: TaskResult) {
         if (feedbackKey == 0) return@LaunchedEffect
         val p = problems[index]
         if (feedback == 1) {
-            Haptics.good(context)
             flash.snapTo(1f)
             launch { flash.animateTo(0f, tween(550)) }
             pop.snapTo(1f)
@@ -561,7 +559,6 @@ internal fun MathTask(params: Resolved, onResult: TaskResult) {
             }
         } else {
             done = true
-            Haptics.bad(context)
             flash.snapTo(1f)
             launch { flash.animateTo(0f, tween(900)) }
             for (x in listOf(-22f, 20f, -16f, 12f, -7f, 3f, 0f)) shake.animateTo(x, tween(45))

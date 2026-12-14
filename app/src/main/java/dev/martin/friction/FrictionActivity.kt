@@ -134,6 +134,22 @@ class FrictionActivity : ComponentActivity() {
         if (TaskTypes.hasOptions(v.typeId)) {
             val cfg = ConfigStore.current
             val options = v.options.mapNotNull { cfg.taskVariant(it) }.filter { !TaskTypes.hasOptions(it.typeId) }
+            if (v.typeId == TaskTypes.RANDOM) {
+                if (options.isEmpty()) {
+                    FLog.w(AREA, "'${v.name}' has no valid options -> counts as passed")
+                    phase = Phase.Running(index, SystemClock.elapsedRealtime(), v, emptyMap())
+                    onTaskResult((phase as Phase.Running).runId, true, "no options to pick from")
+                    return
+                }
+                val picked = options.random()
+                FLog.i(AREA, "task ${index + 1}/${steps.size} '${v.name}' picked '${picked.name}' at random")
+                if (!practice) {
+                    StatsLog.event("task_randomized", "group" to groupId, "sequence" to title, "index" to index,
+                        "randomizer" to v.name, "picked" to picked.name)
+                }
+                run(index, picked)
+                return
+            }
             FLog.i(AREA, "task ${index + 1}/${steps.size} '${v.name}' offers ${options.map { it.name }}")
             phase = Phase.Choosing(index, v, options)
             return

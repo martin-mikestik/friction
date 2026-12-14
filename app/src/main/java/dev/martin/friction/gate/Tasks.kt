@@ -81,7 +81,7 @@ internal fun now() = SystemClock.elapsedRealtime()
 fun TaskHost(typeId: String, params: Resolved, practice: Boolean, onResult: TaskResult) {
     when (typeId) {
         TaskTypes.WAIT -> WaitTask(params, onResult)
-        TaskTypes.DICE -> FateTask(params, onResult)
+        TaskTypes.DICE -> WheelTask(params, onResult)
         TaskTypes.SHAKE -> ShakeTask(params, onResult)
         TaskTypes.TILT -> TiltTask(params, onResult)
         TaskTypes.TYPING -> TypingTask(params, onResult)
@@ -96,6 +96,8 @@ fun TaskHost(typeId: String, params: Resolved, practice: Boolean, onResult: Task
         TaskTypes.PRESS -> PressTask(params, onResult)
         TaskTypes.JUSTIFY -> JustifyTask(params, onResult)
         TaskTypes.FACTOR -> FactorTask(params, onResult)
+        TaskTypes.CHOICE_REFLEX -> ChoiceReflexTask(params, onResult)
+        TaskTypes.ROTATION -> RotationTask(params, onResult)
         else -> {
             val cb by rememberUpdatedState(onResult)
             LaunchedEffect(Unit) { cb(false, "unknown task type $typeId") }
@@ -138,47 +140,6 @@ private fun WaitTask(params: Resolved, onResult: TaskResult) {
             strokeWidth = 8.dp,
         )
         Caption("${((totalMs - elapsed).coerceAtLeast(0) + 999) / 1000} s")
-    }
-}
-
-// ---------------------------------------------------------------- fate (dice)
-
-@Composable
-private fun FateTask(params: Resolved, onResult: TaskResult) {
-    val cb by rememberUpdatedState(onResult)
-    val chance = params[TaskTypes.CHANCE] ?: 50.0
-    val roll = remember { Random.nextDouble() * 100.0 }
-    val passed = roll < chance
-    var revealed by remember { mutableStateOf(false) }
-    var reported by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(3500)
-        revealed = true
-    }
-    val transition = rememberInfiniteTransition(label = "fate")
-    val pulse by transition.animateFloat(
-        initialValue = 0.75f,
-        targetValue = 1f,
-        animationSpec = infiniteRepeatable(tween(700), RepeatMode.Reverse),
-        label = "pulse",
-    )
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(24.dp)) {
-        Title(if (!revealed) "Fate is deciding." else if (passed) "Granted." else "Denied.")
-        Canvas(Modifier.size(180.dp)) {
-            val r = size.minDimension / 2f
-            if (!revealed) {
-                drawCircle(Color(0xFF6D5F9E).copy(alpha = 0.5f), radius = r * pulse)
-                drawCircle(Color(0xFFB9A8F0).copy(alpha = 0.8f), radius = r * pulse * 0.45f)
-            } else {
-                drawCircle((if (passed) Good else Bad).copy(alpha = 0.8f), radius = r * 0.6f)
-            }
-        }
-        if (revealed) {
-            Button(enabled = !reported, onClick = {
-                reported = true
-                cb(passed, "roll=%.1f chance=%.1f".format(roll, chance))
-            }) { Text("Continue") }
-        }
     }
 }
 

@@ -1,4 +1,4 @@
-# Friction — specification (v0.5)
+# Friction — specification (v0.6)
 
 Goal: use *learned helplessness* to make opening social media apps tedious and uncertain.
 When a group of apps runs out of free time for the day, opening it requires passing a
@@ -72,18 +72,21 @@ group for a while.
 | Type | Variables | Pass |
 |---|---|---|
 | **Wait** | seconds | wait it out |
-| **Fate** (dice) | chance % (hidden from the user) | a roll after ~3.5 s of suspense; a flat "Granted." / "Denied." |
+| **Fate** (dice) | chance % | a monochrome wheel of fortune with 20 segments; light ✓ segments win, and their share shows the chance (rounded to 5 %, at least one of each kind unless 0 % / 100 %). Press Spin; the outcome is drawn with the exact chance and the wheel coasts 5–7 turns to a matching segment. A haptic tick per peg (rate-limited), a thud on landing; result and Continue afterwards |
 | **Shake** | target intensity (m/s², gravity removed, smoothed ~0.3 s), allowed deviation ±, hold time, deadline to reach the band, how long you may stray outside the band | reach the band before the deadline, then hold it; being outside longer than allowed = fail |
 | **Tilt** | max target angle, tolerance (°), hold time, deadline | a random target on both axes; roll the "ball" into the ring and hold it; the deadline covers reaching and holding |
 | **Type** | length, character set (letters / digits / both / look-alikes such as `l1I O0`), case sensitivity, deadline (0 = none) | retype exactly and submit; no paste or keyboard suggestions (one character at a time) |
 | **Pay** | cost (tokens) | press Pay. Refuse = fail; not enough tokens = Pay is disabled, so Refuse is the only way out |
 | **Surrender** | tokens paid for surrendering | "Let go" = **fail** (with the block) but you get the tokens; "Proceed" = pass, free |
 | **Uncertain fate** | mean (shown), variance (s²) | Start, then Stop whenever you like. A hidden time *x* ~ N(mean, variance) (negative draws re-drawn) is drawn; stopping before *x* = fail. No wait is ever completely safe. Afterwards a chart shows the distribution, where *x* landed, how long you waited and the chance that wait had; it stays until you press Continue |
-| **Choose your task** | options: a list of task variants (≥ 2; not other Choose tasks) | pick one; it then runs in this step and its result counts |
+| **Choose your task** | options: a list of task variants (≥ 2; not Choose / Random tasks) | pick one; it then runs in this step and its result counts |
+| **Random task** | options, as for Choose | one option is picked at random (equal odds) and runs in this step |
 | **Words** | number of words, minimum length (default 4), deadline (0 = none) | enter that many English words (bundled SCOWL list, ~65k lowercase words incl. inflections; "cat" ≠ "cats") never entered in *any* Words task before, and submit. A repeated or unknown word = fail, and the screen names it. Every valid new word of the attempt is used up for good, pass or fail |
 | **Hold still** | seconds, sensitivity 1–10, deadline (0 = none) | keep the phone still that long; movement restarts the count |
-| **Math** | problems, difficulty (easy / medium / hard), deadline (0 = none) | answer each; one wrong answer = fail. Right: green flash, pop, light tick. Wrong: shake, red flash, double buzz, the right answer shown |
+| **Math** | problems, difficulty (easy / medium / hard), deadline (0 = none) | answer each; one wrong answer = fail. Right: green flash and pop. Wrong: shake, red flash, the right answer shown. No vibration |
 | **Reflex** | rounds, time to react (ms) | tap when the box turns green (after 1.5–5 s); too early or too slow = fail, and the failure says your actual time |
+| **Choice reflex** | rounds, shapes (2–4), time to react (ms), don't-tap signal on/off | after 1.2–3.6 s a shape appears; tap the button with the same shape. Wrong button, too early or too slow = fail. With the don't-tap signal about a quarter of rounds (never the last) show ✕: tapping anything = fail. Buttons react on touch-down |
+| **Mental rotation** | pairs, rotation (around the vertical axis / any axis), time per pair (0 = none) | two Shepard–Metzler block figures (9–12 cubes, four arms, chiral); answer Same or Mirror. Turned 50–180°. After each answer figure B turns back into A's pose (and flips, if mirrored). One wrong answer = fail |
 | **Memory** | digits, shown for (s) | type back a number shown briefly (a countdown bar shows how long it stays) |
 | **Press and hold** | seconds | keep a finger on the circle; letting go early = fail |
 | **Factor** | problems, difficulty (easy x²+5x+6 / medium x²−x−12 / hard 6x²+x−2), deadline (0 = none) | pick the right factorisation of four, shown with KaTeX (bundled offline, `assets/katex`, `gate/MathView.kt`); one wrong pick = fail |

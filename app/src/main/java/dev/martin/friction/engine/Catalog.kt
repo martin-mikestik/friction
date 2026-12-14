@@ -28,6 +28,9 @@ object TaskTypes {
     const val PRESS = "press"
     const val JUSTIFY = "justify"
     const val FACTOR = "factor"
+    const val RANDOM = "random"
+    const val CHOICE_REFLEX = "choicereflex"
+    const val ROTATION = "rotation"
 
     // variable keys
     const val SECONDS = "seconds"
@@ -53,12 +56,15 @@ object TaskTypes {
     const val WINDOW = "window"
     const val SHOW_TIME = "showTime"
     const val MIN_CHARS = "minChars"
+    const val CHOICES = "choices"
+    const val NOGO = "nogo"
+    const val AXES = "axes"
 
     val CHARSETS = listOf("Letters", "Digits", "Letters + digits", "Look-alikes (l1I|O0o…)")
     val DIFFICULTIES = listOf("Easy (7 + 5)", "Medium (23 × 4)", "Hard (47 × 38)")
 
     /** Types whose variant carries a list of other variants ([TaskVariant.options]). */
-    fun hasOptions(typeId: String) = typeId == CHOOSE
+    fun hasOptions(typeId: String) = typeId == CHOOSE || typeId == RANDOM
 
     val all: List<TypeDef> = listOf(
         TypeDef(
@@ -66,7 +72,7 @@ object TaskTypes {
             listOf(ParamSpec(SECONDS, "Wait", ParamKind.NUMBER, fixed(30.0), 1.0, 3600.0, "s")),
         ),
         TypeDef(
-            DICE, "Fate", "A roll of fate with a hidden chance of success.",
+            DICE, "Fate", "Spin a wheel of fortune. Light segments win; their share is the chance of success.",
             listOf(ParamSpec(CHANCE, "Chance of success", ParamKind.NUMBER, fixed(50.0), 0.0, 100.0, "%")),
         ),
         TypeDef(
@@ -124,6 +130,10 @@ object TaskTypes {
             emptyList(),
         ),
         TypeDef(
+            RANDOM, "Random task", "Holds several task variants and runs one of them at random.",
+            emptyList(),
+        ),
+        TypeDef(
             WORDS, "Words",
             "Enter English words you have never entered in any Words task before. A repeated or unknown word is a fail; " +
                 "the valid words of every attempt are used up for good.",
@@ -156,6 +166,27 @@ object TaskTypes {
             listOf(
                 ParamSpec(ROUNDS, "Rounds", ParamKind.INTEGER, fixed(3.0), 1.0, 20.0),
                 ParamSpec(WINDOW, "Time to react", ParamKind.NUMBER, fixed(600.0), 150.0, 5000.0, "ms"),
+            ),
+        ),
+        TypeDef(
+            CHOICE_REFLEX, "Choice reflex",
+            "A shape appears after a random wait; tap the button with the same shape. Wrong button, too early or too slow is a fail.",
+            listOf(
+                ParamSpec(ROUNDS, "Rounds", ParamKind.INTEGER, fixed(5.0), 1.0, 30.0),
+                ParamSpec(CHOICES, "Shapes", ParamKind.INTEGER, fixed(4.0), 2.0, 4.0),
+                ParamSpec(WINDOW, "Time to react", ParamKind.NUMBER, fixed(900.0), 200.0, 5000.0, "ms"),
+                ParamSpec(NOGO, "Don't-tap signal (✕)", ParamKind.BOOLEAN, fixed(0.0), 0.0, 1.0, randomizable = false,
+                    help = "Some rounds show ✕ instead: tap nothing until it disappears."),
+            ),
+        ),
+        TypeDef(
+            ROTATION, "Mental rotation",
+            "Two block figures: is the second the same figure turned, or its mirror image? One wrong answer is a fail.",
+            listOf(
+                ParamSpec(COUNT, "Pairs", ParamKind.INTEGER, fixed(3.0), 1.0, 30.0),
+                ParamSpec(AXES, "Rotation", ParamKind.CHOICE, fixed(1.0), 0.0, (MentalRotation.AXES.size - 1).toDouble(),
+                    choices = MentalRotation.AXES),
+                ParamSpec(DEADLINE, "Time per pair", ParamKind.NUMBER, fixed(0.0), 0.0, 600.0, "s", help = "0 = no limit"),
             ),
         ),
         TypeDef(

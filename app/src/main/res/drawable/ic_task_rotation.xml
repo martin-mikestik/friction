@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Task type icon "rotation": monochrome; tint it from the theme (Icon(tint = …)). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M12,6.5 L17,9 V15 L12,17.5 L7,15 V9 Z M7,9 L12,11.5 L17,9 M12,11.5 V17.5" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M4,12 A8,8 0 0 1 17.5,5.5 M20,12 A8,8 0 0 1 6.5,18.5 M17.5,5.5 L14.8,5.1 M17.5,5.5 L17.9,2.8 M6.5,18.5 L9.2,18.9 M6.5,18.5 L6.1,21.2" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+</vector>

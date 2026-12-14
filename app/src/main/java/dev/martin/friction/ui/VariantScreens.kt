@@ -50,7 +50,7 @@ fun summarize(type: TypeDef?, params: Map<String, ParamValue>): String {
 
 fun summarizeVariant(c: dev.martin.friction.engine.Config, v: TaskVariant): String =
     if (TaskTypes.hasOptions(v.typeId)) {
-        "Choose your task · " + v.options.joinToString(" / ") { c.taskVariant(it)?.name ?: "(missing)" }.ifEmpty { "no options" }
+        (if (v.typeId == TaskTypes.RANDOM) "Random task · " else "Choose your task · ") + v.options.joinToString(" / ") { c.taskVariant(it)?.name ?: "(missing)" }.ifEmpty { "no options" }
     } else {
         summarize(TaskTypes.byId(v.typeId), v.params)
     }
@@ -110,7 +110,7 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
         if (ConfigStore.current.taskVariants.any { it.name.equals(trimmed, true) && it.id != variantId }) {
             message = "Another task variant is already called \"$trimmed\"."; return false
         }
-        if (withOptions && options.size < 2) { message = "Add at least two options to choose from."; return false }
+        if (withOptions && options.size < 2) { message = "Add at least two options."; return false }
         val v = TaskVariant(variantId, trimmed, type?.id ?: typeId, params, if (withOptions) options else emptyList())
         ConfigStore.update("task variant '${v.name}' saved") { c -> c.copy(taskVariants = c.taskVariants.upsert(v) { it.id }) }
         return true
@@ -124,7 +124,8 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
         }
         if (withOptions) {
             SectionTitle("Options")
-            Hint("The task variants offered. (A Choose task can't offer another Choose task.)")
+            Hint(if (type?.id == TaskTypes.RANDOM) "One of these runs, picked at random. (Choose and Random tasks can't be options.)"
+                else "The task variants offered. (Choose and Random tasks can't be options.)")
             options.forEachIndexed { i, oid ->
                 val o = config.taskVariant(oid)
                 Card(Modifier.fillMaxWidth()) {

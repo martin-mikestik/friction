@@ -84,6 +84,14 @@ repo's releases and update the app for you. A private repo needs a GitHub token 
 3. **Unrestricted battery**: helps keep Samsung from killing the service.
 4. **Usage access**: measures today's usage per group (decides the stage).
 
+## Testing checklist (v0.6)
+
+- [ ] Fate (Save & try): wheel, Spin, ticks while it slows, thud on landing, Continue.
+- [ ] Math: no vibration any more.
+- [ ] Random task with 2+ options: header shows "Random → picked task"; runs a different one now and then.
+- [ ] Choice reflex: wrong shape, early tap and slow tap fail; with ✕ on, tapping on ✕ fails.
+- [ ] Mental rotation: after each answer B turns into A (and flips when mirrored).
+
 ## Testing checklist (v0.5)
 
 - [ ] Home: "Friction" title, tokens, one card per group; tapping them opens Tokens / Status; Rules button; "config" at the bottom.
