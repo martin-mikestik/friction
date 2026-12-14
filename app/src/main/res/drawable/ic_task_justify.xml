@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Task type icon "justify": monochrome; tint it from the theme (Icon(tint = …)). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M4,20 L5,15.5 L15.5,5 A2.1,2.1 0 0 1 18.5,8 L8,18.5 Z M13.5,7 L16.5,10 M12.5,20 H20" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7"
+        android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+</vector>

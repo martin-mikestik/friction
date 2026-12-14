@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Task type icon "shake": monochrome; tint it from the theme (Icon(tint = …)). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M9.5,3.5 H14.5 A2,2 0 0 1 16.5,5.5 V18.5 A2,2 0 0 1 14.5,20.5 H9.5 A2,2 0 0 1 7.5,18.5 V5.5 A2,2 0 0 1 9.5,3.5 Z M4.5,8.5 Q3.2,12 4.5,15.5 M19.5,8.5 Q20.8,12 19.5,15.5 M1.8,7 Q0,12 1.8,17 M22.2,7 Q24,12 22.2,17" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7"
+        android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+    <path android:pathData="M11,17.3 H13 V18.3 H11 Z" android:fillColor="#FFFFFFFF" />
+</vector>

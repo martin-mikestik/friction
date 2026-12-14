@@ -16,6 +16,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import dev.martin.friction.ui.FrictionTheme
 import dev.martin.friction.ui.GroupEditScreen
 import dev.martin.friction.ui.GroupsScreen
 import dev.martin.friction.ui.HomeScreen
@@ -34,6 +35,9 @@ import dev.martin.friction.ui.TaskSequenceEditScreen
 import dev.martin.friction.ui.TaskSequencesScreen
 import dev.martin.friction.ui.TaskVariantEditScreen
 import dev.martin.friction.ui.TaskVariantsScreen
+import dev.martin.friction.ui.TaskVariantsOfTypeScreen
+import dev.martin.friction.ui.RulesScreen
+import dev.martin.friction.ui.ConfigScreen
 
 class MainActivity : ComponentActivity() {
 
@@ -45,7 +49,7 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         FLog.d("Main", "MainActivity created")
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            FrictionTheme {
                 Surface(Modifier.fillMaxSize().safeDrawingPadding()) {
                     val nav = remember { Nav() }
                     BackHandler(enabled = nav.canPop) { nav.pop() }
@@ -63,6 +67,9 @@ class MainActivity : ComponentActivity() {
                         Screen.TaskSequences -> TaskSequencesScreen(nav)
                         is Screen.TaskSequenceEdit -> TaskSequenceEditScreen(nav, s.id)
                         Screen.TaskVariants -> TaskVariantsScreen(nav)
+                        is Screen.TaskVariantsOfType -> TaskVariantsOfTypeScreen(nav, s.typeId)
+                        Screen.Rules -> RulesScreen(nav)
+                        Screen.Config -> ConfigScreen(nav)
                         is Screen.TaskVariantEdit -> TaskVariantEditScreen(nav, s.id, s.typeId)
                         Screen.InterruptionVariants -> InterruptionVariantsScreen(nav)
                         is Screen.InterruptionVariantEdit -> InterruptionVariantEditScreen(nav, s.id, s.typeId)

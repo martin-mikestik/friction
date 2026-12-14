@@ -50,6 +50,7 @@ import dev.martin.friction.gate.TaskHost
 import dev.martin.friction.service.GateController
 import dev.martin.friction.service.GateGuard
 import dev.martin.friction.service.SequenceOutcome
+import dev.martin.friction.ui.FrictionTheme
 import dev.martin.friction.ui.summarize
 import kotlinx.coroutines.delay
 import kotlin.random.Random
@@ -115,7 +116,7 @@ class FrictionActivity : ComponentActivity() {
 
         val blockedUntil = GateController.state(groupId).blockedUntilMs
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            FrictionTheme {
                 if (mode == MODE_BLOCK) {
                     BlockScreen(groupName, blockedUntil, onHome = { goHome("block screen button") })
                 } else {

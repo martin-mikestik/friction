@@ -58,20 +58,34 @@ fun summarizeVariant(c: dev.martin.friction.engine.Config, v: TaskVariant): Stri
 @Composable
 fun TaskVariantsScreen(nav: Nav) {
     val config by ConfigStore.config.collectAsState()
-    var picking by remember { mutableStateOf(false) }
-    Page("Task variants", onBack = nav::pop, actions = { TextButton(onClick = { picking = true }) { Text("New") } }) {
-        Hint("A task variant is a task type with its variables filled in. Sequences are built from these.")
-        config.taskVariants.forEach { v ->
-            ItemCard(v.name, summarizeVariant(config, v)) { nav.push(Screen.TaskVariantEdit(v.id, v.typeId)) }
+    val counts = config.taskVariants.groupingBy { it.typeId }.eachCount()
+    Page("Task variants", onBack = nav::pop) {
+        Hint("A task variant is a task type with its variables filled in. Pick a type to see or add its variants.")
+        TaskTypes.all.forEach { t ->
+            val n = counts[t.id] ?: 0
+            NavRow(t.name, t.id, if (n == 0) "none yet" else "$n variant${if (n == 1) "" else "s"}") {
+                nav.push(Screen.TaskVariantsOfType(t.id))
+            }
         }
     }
-    if (picking) {
-        PickerDialog(
-            "Task type",
-            TaskTypes.all.map { it.id to "${it.name} — ${it.description}" },
-            onPick = { picking = false; nav.push(Screen.TaskVariantEdit(null, it)) },
-            onDismiss = { picking = false },
-        )
+}
+
+@Composable
+fun TaskVariantsOfTypeScreen(nav: Nav, typeId: String) {
+    val config by ConfigStore.config.collectAsState()
+    val type = TaskTypes.byId(typeId)
+    Page(type?.name ?: "Task variants", onBack = nav::pop, actions = {
+        TextButton(onClick = { nav.push(Screen.TaskVariantEdit(null, typeId)) }) { Text("New") }
+    }) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            TaskIcon(typeId, 32.dp)
+            Hint(type?.description ?: "")
+        }
+        val list = config.taskVariants.filter { it.typeId == typeId }
+        if (list.isEmpty()) Hint("No variants yet. Tap New.")
+        list.forEach { v ->
+            ItemCard(v.name, summarizeVariant(config, v).substringAfter(" · ", "")) { nav.push(Screen.TaskVariantEdit(v.id, v.typeId)) }
+        }
     }
 }
 
@@ -138,10 +152,9 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
     }
 
     if (pickingOption) {
-        PickerDialog(
-            "Add option",
-            config.taskVariants.filter { !TaskTypes.hasOptions(it.typeId) && it.id != variantId && it.id !in options }
-                .map { it.id to "${it.name} — ${summarize(TaskTypes.byId(it.typeId), it.params)}" },
+        TaskVariantPickerDialog(
+            "Add option", config,
+            filter = { !TaskTypes.hasOptions(it.typeId) && it.id != variantId && it.id !in options },
             onPick = { options = options + it; pickingOption = false },
             onDismiss = { pickingOption = false },
         )

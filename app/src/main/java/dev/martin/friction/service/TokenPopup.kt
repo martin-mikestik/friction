@@ -30,6 +30,7 @@ import kotlin.math.sin
 class TokenPopup(private val service: AccessibilityService) {
     private val wm = service.getSystemService(Context.WINDOW_SERVICE) as WindowManager
     private val queue = ArrayDeque<Int>()
+    private val handler = android.os.Handler(android.os.Looper.getMainLooper())
     private var current: View? = null
 
     fun show(amount: Int) {
@@ -60,6 +61,14 @@ class TokenPopup(private val service: AccessibilityService) {
         try {
             wm.addView(v, lp)
             current = v
+            // Safety net: whatever happens to drawing, the popup is gone shortly after its 2 s.
+            handler.postDelayed({
+                if (current === v) {
+                    FLog.w("Tokens", "token popup didn't finish by itself -> removing it")
+                    remove(v)
+                    next()
+                }
+            }, TokenPopupView.DURATION_MS + 600)
         } catch (e: Exception) {
             FLog.e("Tokens", "showing token popup failed", e)
             current = null
@@ -76,6 +85,7 @@ class TokenPopup(private val service: AccessibilityService) {
 
     fun hideAll() {
         queue.clear()
+        handler.removeCallbacksAndMessages(null)
         current?.let { remove(it) }
     }
 }
@@ -104,6 +114,37 @@ private class TokenPopupView(context: Context, private val amount: Int, private 
         setShadowLayer(5 * dp, 0f, 1 * dp, Color.argb(200, 0, 0, 0))
     }
     private val star = Path()
+
+    // Frames are driven by the display clock (Choreographer), not by onDraw re-posting itself:
+    // if the system stops drawing the overlay for a moment, the animation still runs and ends.
+    private val frame = object : android.view.Choreographer.FrameCallback {
+        override fun doFrame(frameTimeNanos: Long) {
+            if (finished) return
+            invalidate()
+            if (SystemClock.uptimeMillis() - start >= DURATION_MS) {
+                finish()
+            } else {
+                android.view.Choreographer.getInstance().postFrameCallback(this)
+            }
+        }
+    }
+
+    override fun onAttachedToWindow() {
+        super.onAttachedToWindow()
+        android.view.Choreographer.getInstance().postFrameCallback(frame)
+    }
+
+    override fun onDetachedFromWindow() {
+        android.view.Choreographer.getInstance().removeFrameCallback(frame)
+        finished = true
+        super.onDetachedFromWindow()
+    }
+
+    private fun finish() {
+        if (finished) return
+        finished = true
+        post(onDone)
+    }
 
     override fun onDraw(canvas: Canvas) {
         val t = ((SystemClock.uptimeMillis() - start) / DURATION_MS.toFloat()).coerceIn(0f, 1f)
@@ -161,12 +202,7 @@ private class TokenPopupView(context: Context, private val amount: Int, private 
         canvas.drawText("+$amount", cx, ty, textPaint)
         canvas.drawText(if (amount == 1) "TOKEN" else "TOKENS", cx, ty + 24 * dp, subPaint)
 
-        if (t < 1f) {
-            postInvalidateOnAnimation()
-        } else if (!finished) {
-            finished = true
-            post(onDone)
-        }
+        if (t >= 1f) finish()
     }
 
     private fun drawStar(canvas: Canvas, x: Float, y: Float, s: Float) {

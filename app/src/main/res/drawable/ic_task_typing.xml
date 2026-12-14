@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Task type icon "typing": monochrome; tint it from the theme (Icon(tint = …)). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M4.5,6 H19.5 A2,2 0 0 1 21.5,8 V16 A2,2 0 0 1 19.5,18 H4.5 A2,2 0 0 1 2.5,16 V8 A2,2 0 0 1 4.5,6 Z M6,9.6 H6.6 M9,9.6 H9.6 M12,9.6 H12.6 M15,9.6 H15.6 M18,9.6 H18.4 M7.5,12.3 H8.1 M10.5,12.3 H11.1 M13.5,12.3 H14.1 M16.5,12.3 H17.1 M8,15 H16" android:strokeColor="#FFFFFFFF" android:strokeWidth="1.7"
+        android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" />
+</vector>

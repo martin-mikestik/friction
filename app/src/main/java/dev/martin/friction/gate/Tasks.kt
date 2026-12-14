@@ -67,9 +67,9 @@ import kotlin.random.Random
 /** Callback every task calls exactly once: passed?, plus a detail string for the log. */
 typealias TaskResult = (Boolean, String) -> Unit
 
-internal val Accent = Color(0xFFF2C14E)
-internal val Good = Color(0xFF7BD88F)
-internal val Bad = Color(0xFFFF5A5A)
+internal val Accent = dev.martin.friction.ui.Palette.Brass
+internal val Good = dev.martin.friction.ui.Palette.Sage
+internal val Bad = dev.martin.friction.ui.Palette.Rose
 
 internal fun now() = SystemClock.elapsedRealtime()
 

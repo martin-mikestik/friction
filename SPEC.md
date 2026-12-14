@@ -1,4 +1,4 @@
-# Friction — specification (v0.4)
+# Friction — specification (v0.5)
 
 Goal: use *learned helplessness* to make opening social media apps tedious and uncertain.
 When a group of apps runs out of free time for the day, opening it requires passing a
@@ -88,6 +88,13 @@ group for a while.
 | **Press and hold** | seconds | keep a finger on the circle; letting go early = fail |
 | **Factor** | problems, difficulty (easy x²+5x+6 / medium x²−x−12 / hard 6x²+x−2), deadline (0 = none) | pick the right factorisation of four, shown with KaTeX (bundled offline, `assets/katex`, `gate/MathView.kt`); one wrong pick = fail |
 | **Justify** | minimum length (chars) | write why you want to open the app; no pasting. The text is logged |
+
+## App screens
+- **Home**: the title, today's date, tokens (→ Tokens), one card per app group (time used today, stage and progress to the next one, open / free / locked / blocked, session time left; → Status), a **Rules** button and a small **config** link.
+- **Rules**: app groups, stage sequences, task sequences, task variants, interruptions, reward apps.
+- **Config**: setup (permissions, reset time, export/import), status details (with debug buttons), log.
+- Task variants are grouped by task type, and wherever a variant is picked (adding a step, Choose options) you pick the type first, then the variant. Every task type has a monochrome icon (`res/drawable/ic_task_*.xml`), tinted from the theme.
+- Look: IBM Plex Serif everywhere (monospace only where characters must be told apart); colours live in `ui/Theme.kt` (`Palette`).
 
 ## Editing the configuration
 - Everything refers to everything else by id: editing a variant updates every sequence using it.

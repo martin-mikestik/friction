@@ -87,7 +87,10 @@ fun TaskSequenceEditScreen(nav: Nav, id: String?) {
         steps.forEachIndexed { i, vid ->
             key(stepKeys.getOrElse(i) { i.toString() }) {
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text("${i + 1}. ${config.taskVariant(vid)?.name ?: "(missing)"}", modifier = Modifier.weight(1f))
+                    val v = config.taskVariant(vid)
+                    Text("${i + 1}.", color = Muted, modifier = Modifier.padding(end = 8.dp))
+                    if (v != null) TaskIcon(v.typeId, 20.dp)
+                    Text(v?.name ?: "(missing)", modifier = Modifier.weight(1f).padding(start = 8.dp))
                     TextButton(onClick = { steps = steps.move(i, i - 1); stepKeys = stepKeys.move(i, i - 1) }, enabled = i > 0) { Text("↑") }
                     TextButton(onClick = { steps = steps.move(i, i + 1); stepKeys = stepKeys.move(i, i + 1) }, enabled = i < steps.lastIndex) { Text("↓") }
                     TextButton(onClick = {
@@ -109,7 +112,7 @@ fun TaskSequenceEditScreen(nav: Nav, id: String?) {
     }
 
     if (picking) {
-        PickerDialog("Add task", config.taskVariants.map { it.id to it.name }, onPick = {
+        TaskVariantPickerDialog("Add task", config, onPick = {
             steps = steps + it
             stepKeys = stepKeys + newId()
             picking = false

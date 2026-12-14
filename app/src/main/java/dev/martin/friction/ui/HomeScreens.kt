@@ -8,6 +8,16 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.text.TextUtils
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.style.TextAlign
+import dev.martin.friction.gate.TokenBadge
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
@@ -86,31 +96,169 @@ fun Context.share(subject: String, text: String) {
 @Composable
 fun HomeScreen(nav: Nav, resumeTick: Int) {
     val context = LocalContext.current
+    val config by ConfigStore.config.collectAsState()
+    val wallet by WalletStore.wallet.collectAsState()
     val a11y = remember(resumeTick) { isAccessibilityEnabled(context) }
     val usage = remember(resumeTick) { UsageSource.hasPermission(context) }
-    Page("Friction", onBack = null, actions = { Text("v${BuildConfig.VERSION_NAME}", color = Muted, fontSize = 12.sp) }) {
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(1000)
+            now = System.currentTimeMillis()
+        }
+    }
+    val dayStart = Engine.dayStartMs(now, config.resetHour, config.resetMinute, ZoneId.systemDefault())
+
+    Column(
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp),
+    ) {
+        Spacer(Modifier.height(12.dp))
+        Text(
+            "Friction", fontSize = 46.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.sp,
+            textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth(),
+        )
+        Text(
+            java.text.SimpleDateFormat("EEEE, d MMMM", java.util.Locale.getDefault()).format(java.util.Date(now)),
+            color = Muted, fontSize = 14.sp, fontStyle = FontStyle.Italic, textAlign = TextAlign.Center,
+            modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+        )
+
         if (!a11y || !usage) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp)) {
+            Surface(onClick = { nav.push(Screen.Setup) }, shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.errorContainer, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
                     Text("Setup incomplete", fontWeight = FontWeight.SemiBold, color = BadRed)
-                    if (!a11y) Text("• Accessibility service is off: nothing is blocked.")
-                    if (!usage) Text("• Usage access is off: stages will never advance.")
-                    TextButton(onClick = { nav.push(Screen.Setup) }) { Text("Open setup") }
+                    if (!a11y) Text("Accessibility service is off: nothing is blocked.", fontSize = 14.sp)
+                    if (!usage) Text("Usage access is off: stages never advance.", fontSize = 14.sp)
                 }
             }
         }
-        ItemCard("Status", "Stages, sessions and blocks right now") { nav.push(Screen.Status) }
-        val wallet by WalletStore.wallet.collectAsState()
-        ItemCard("Tokens: ${wallet.balance}", "Reward apps, and what tokens are for") { nav.push(Screen.Rewards) }
-        SectionTitle("Rules")
-        ItemCard("App groups", "Which apps, and which stage sequence they follow") { nav.push(Screen.Groups) }
-        ItemCard("Stage sequences", "How the day escalates") { nav.push(Screen.StageSequences) }
-        ItemCard("Task sequences", "What you must pass to open an app") { nav.push(Screen.TaskSequences) }
-        ItemCard("Task variants", "The building blocks of sequences") { nav.push(Screen.TaskVariants) }
-        ItemCard("Interruption variants", "Disturbances during sessions") { nav.push(Screen.InterruptionVariants) }
-        SectionTitle("Other")
-        ItemCard("Setup", "Permissions, daily reset time, export / import") { nav.push(Screen.Setup) }
-        ItemCard("Log", "Everything Friction did (for debugging)") { nav.push(Screen.Log) }
+
+        // ---- tokens
+        Surface(onClick = { nav.push(Screen.Rewards) }, shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        TokenBadge(wallet.balance, 34.dp)
+                        Text(if (wallet.balance == 1) "token" else "tokens", color = Muted, fontSize = 16.sp)
+                    }
+                    config.rewardRules.take(2).forEach { r ->
+                        val progress = if (wallet.dayStartMs == dayStart) wallet.progressMs[r.pkg] ?: 0L else 0L
+                        Text("${r.label}: ${fmtDuration(progress)} of ${fmtNum(r.minutes)} min toward the next",
+                            color = Muted, fontSize = 13.sp)
+                    }
+                }
+                Text("›", fontSize = 24.sp, color = Muted)
+            }
+        }
+
+        // ---- groups
+        if (config.groups.isEmpty()) Hint("No app groups yet. Create one under Rules.")
+        config.groups.forEach { g ->
+            val used = remember(now / 5000, g) { GateController.usageMs(g, now) }
+            val st = remember(now, g) { GateController.state(g.id) }
+            GroupStatusCard(config, g, st, used, now, dayStart) { nav.push(Screen.Status) }
+        }
+
+        // ---- rules
+        Surface(onClick = { nav.push(Screen.Rules) }, shape = RoundedCornerShape(16.dp),
+            color = MaterialTheme.colorScheme.primaryContainer, modifier = Modifier.fillMaxWidth().padding(top = 6.dp)) {
+            Row(Modifier.padding(horizontal = 18.dp, vertical = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text("Rules", fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
+                    Text("Groups, stages, tasks, interruptions, rewards", fontSize = 13.sp, color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.7f))
+                }
+                Text("›", fontSize = 26.sp)
+            }
+        }
+
+        Spacer(Modifier.height(24.dp))
+        TextButton(onClick = { nav.push(Screen.Config) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+            Text("config", color = Muted, fontSize = 13.sp)
+        }
+    }
+}
+
+@Composable
+private fun GroupStatusCard(
+    config: dev.martin.friction.engine.Config,
+    g: dev.martin.friction.engine.AppGroup,
+    st: dev.martin.friction.engine.GroupState,
+    used: Long,
+    now: Long,
+    dayStart: Long,
+    onClick: () -> Unit,
+) {
+    val stages = Engine.stagesOf(config, g)
+    val idx = if (stages.isEmpty()) -1 else Engine.stageIndexFor(used, stages)
+    val sess = st.session?.takeIf { st.dayStartMs == dayStart }
+    val blocked = st.blockedUntilMs > now
+    val free = idx >= 0 && Engine.isFree(config, stages[idx])
+    val (chip, chipColor) = when {
+        blocked -> "blocked ${fmtDuration(st.blockedUntilMs - now)}" to BadRed
+        sess != null -> "open" to OkGreen
+        idx < 0 || free -> "free" to OkGreen
+        else -> "locked" to Muted
+    }
+    Surface(onClick = onClick, shape = RoundedCornerShape(16.dp),
+        color = MaterialTheme.colorScheme.surfaceContainer, modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(g.name, fontSize = 19.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+                Text(chip, color = chipColor, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+            }
+            Text(
+                "${fmtDuration(used)} today" + if (idx >= 0) " · stage ${idx + 1} of ${stages.size}" else "",
+                fontSize = 14.sp, color = Muted,
+            )
+            if (idx in 0 until stages.lastIndex) {
+                val startMs = stages.take(idx).sumOf { (it.durationMinutes * 60_000).toLong() }
+                val lenMs = (stages[idx].durationMinutes * 60_000).toLong().coerceAtLeast(1)
+                LinearProgressIndicator(
+                    progress = { ((used - startMs).toFloat() / lenMs).coerceIn(0f, 1f) },
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.outlineVariant,
+                )
+            }
+            if (sess != null) {
+                val rules = stages.getOrNull(sess.stageIndex)?.session
+                val limit = Engine.usageLimitMs(rules)
+                val left = when {
+                    limit != null -> fmtDuration((limit - sess.usedMs).coerceAtLeast(0)) + " of use left"
+                    sess.endsAtMs == Long.MAX_VALUE -> "no time limit"
+                    else -> fmtDuration((sess.endsAtMs - now).coerceAtLeast(0)) + " left"
+                }
+                Text("Session: $left" + if (rules?.endsOnLeave == true) " · one-time pass" else "", fontSize = 14.sp, color = OkGreen)
+            }
+        }
+    }
+}
+
+// ------------------------------------------------------------------ rules & config menus
+
+@Composable
+fun RulesScreen(nav: Nav) {
+    val config by ConfigStore.config.collectAsState()
+    Page("Rules", onBack = nav::pop) {
+        NavRow("App groups", detail = "${config.groups.size}") { nav.push(Screen.Groups) }
+        NavRow("Stage sequences", detail = "${config.stageSequences.size}") { nav.push(Screen.StageSequences) }
+        NavRow("Task sequences", detail = "${config.taskSequences.size}") { nav.push(Screen.TaskSequences) }
+        NavRow("Task variants", detail = "${config.taskVariants.size}") { nav.push(Screen.TaskVariants) }
+        NavRow("Interruptions", detail = "${config.interruptionVariants.size}") { nav.push(Screen.InterruptionVariants) }
+        NavRow("Reward apps", detail = "${config.rewardRules.size}") { nav.push(Screen.Rewards) }
+    }
+}
+
+@Composable
+fun ConfigScreen(nav: Nav) {
+    Page("Config", onBack = nav::pop) {
+        NavRow("Setup", detail = "Permissions, daily reset, export / import") { nav.push(Screen.Setup) }
+        NavRow("Status details", detail = "Every group, with debug buttons") { nav.push(Screen.Status) }
+        NavRow("Log", detail = "Everything Friction did") { nav.push(Screen.Log) }
+        Hint("Friction v${BuildConfig.VERSION_NAME}")
     }
 }
 

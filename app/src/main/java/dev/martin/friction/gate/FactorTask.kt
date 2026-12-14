@@ -102,7 +102,7 @@ internal fun FactorTask(params: Resolved, onResult: TaskResult) {
                 Modifier.fillMaxWidth().height(84.dp).clip(RoundedCornerShape(16.dp))
                     .background((if (wrong) Bad else Good).copy(alpha = 0.35f * flash.value)),
             ) {
-                MathView(problem.polyLatex(), Modifier.matchParentSize(), fontSizePx = 30, color = Accent)
+                MathView(problem.polyLatex(), problem.polyPlain(), Modifier.matchParentSize(), fontSizePx = 30, color = Accent)
             }
             choices.forEach { c ->
                 val isPicked = picked == c
@@ -120,7 +120,7 @@ internal fun FactorTask(params: Resolved, onResult: TaskResult) {
                         .border(2.dp, border, RoundedCornerShape(14.dp))
                         .graphicsLayer { alpha = if (picked != null && !isPicked && !(isRight && wrong)) 0.45f else 1f },
                 ) {
-                    MathView(c.factoredLatex(), Modifier.matchParentSize(), fontSizePx = 24)
+                    MathView(c.factoredLatex(), c.factoredPlain(), Modifier.matchParentSize(), fontSizePx = 24)
                     // Transparent layer on top: the WebView would swallow the tap otherwise.
                     Box(Modifier.matchParentSize().clickable(enabled = picked == null && !done) { picked = c })
                 }

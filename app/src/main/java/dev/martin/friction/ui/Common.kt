@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -41,9 +42,9 @@ import dev.martin.friction.engine.ParamSpec
 import dev.martin.friction.engine.ParamValue
 import kotlin.math.roundToLong
 
-val Muted = Color(0xFF9AA0A6)
-val OkGreen = Color(0xFF7BD88F)
-val BadRed = Color(0xFFFF7A7A)
+val Muted = Palette.Dust
+val OkGreen = Palette.Sage
+val BadRed = Palette.Rose
 
 /** Screen with a header row (back arrow, title, optional actions) and a scrolling body. */
 @Composable
@@ -57,10 +58,10 @@ fun Page(
     Column(Modifier.fillMaxSize()) {
         Row(Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             if (onBack != null) TextButton(onClick = onBack) { Text("←", fontSize = 22.sp) } else Spacer(Modifier.width(12.dp))
-            Text(title, fontSize = 20.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
+            Text(title, fontSize = 22.sp, fontWeight = FontWeight.SemiBold, modifier = Modifier.weight(1f))
             actions()
         }
-        HorizontalDivider()
+        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
         val body = Modifier.fillMaxSize().let { if (scroll) it.verticalScroll(rememberScrollState()) else it }
         Column(body.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
     }
@@ -79,9 +80,9 @@ fun Hint(text: String) {
 /** Tappable card with a title and a summary line. */
 @Composable
 fun ItemCard(title: String, subtitle: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick)) {
-        Column(Modifier.padding(14.dp)) {
-            Text(title, fontWeight = FontWeight.SemiBold)
+    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), shape = RoundedCornerShape(14.dp)) {
+        Column(Modifier.padding(horizontal = 16.dp, vertical = 14.dp)) {
+            Text(title, fontWeight = FontWeight.SemiBold, fontSize = 16.sp)
             if (subtitle.isNotBlank()) Text(subtitle, fontSize = 13.sp, color = Muted)
         }
     }

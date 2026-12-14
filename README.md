@@ -84,6 +84,14 @@ repo's releases and update the app for you. A private repo needs a GitHub token 
 3. **Unrestricted battery**: helps keep Samsung from killing the service.
 4. **Usage access**: measures today's usage per group (decides the stage).
 
+## Testing checklist (v0.5)
+
+- [ ] Home: "Friction" title, tokens, one card per group; tapping them opens Tokens / Status; Rules button; "config" at the bottom.
+- [ ] Rules → Task variants: types with icons → a type → its variants → New.
+- [ ] Task sequence → Add task: pick a type, then a variant.
+- [ ] Factor (Save & try): formulas visible. If they show as plain text instead, Log has lines tagged "Math" explaining why.
+- [ ] Earn a token in Anki a few times: the coin always disappears after ~2 s.
+
 ## Testing checklist (v0.4)
 
 - [ ] Stage sequences → a stage → "One-time pass" on: pass the tasks, use the app, go home, reopen → tasks again.
