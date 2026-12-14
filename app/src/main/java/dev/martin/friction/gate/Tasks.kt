@@ -127,18 +127,24 @@ private fun WaitTask(params: Resolved, onResult: TaskResult) {
         while (true) {
             elapsed = now() - start
             if (elapsed >= totalMs) break
-            delay(100)
+            androidx.compose.runtime.withFrameMillis { } // smooth fill
         }
         cb(true, "waited ${totalMs}ms")
     }
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Title("Wait.")
-        CircularProgressIndicator(
-            progress = { (elapsed.toFloat() / totalMs).coerceIn(0f, 1f) },
-            modifier = Modifier.size(160.dp),
-            color = Accent,
-            strokeWidth = 8.dp,
-        )
+        // One ring with no ends: grey, filling with colour as time passes (a fresh hue every time).
+        val hue = remember { Random.nextFloat() * 360f }
+        val fill = remember { Color.hsl(hue, 0.62f, 0.62f) }
+        val progress = (elapsed.toFloat() / totalMs).coerceIn(0f, 1f)
+        Canvas(Modifier.size(160.dp)) {
+            val stroke = 10.dp.toPx()
+            val inset = stroke / 2
+            val arcSize = Size(size.width - stroke, size.height - stroke)
+            drawCircle(Color(0xFF2A2F38), radius = (size.minDimension - stroke) / 2, style = Stroke(stroke))
+            drawArc(fill, -90f, 360f * progress, useCenter = false, topLeft = Offset(inset, inset), size = arcSize,
+                style = Stroke(stroke, cap = androidx.compose.ui.graphics.StrokeCap.Butt))
+        }
         Caption("${((totalMs - elapsed).coerceAtLeast(0) + 999) / 1000} s")
     }
 }

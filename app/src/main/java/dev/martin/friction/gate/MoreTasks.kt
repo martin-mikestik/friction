@@ -62,6 +62,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -93,6 +95,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
@@ -116,8 +119,16 @@ internal fun PayTask(params: Resolved, practice: Boolean, onResult: TaskResult) 
     val cb by rememberUpdatedState(onResult)
     val cost = (params[TaskTypes.COST] ?: 1.0).roundToInt().coerceAtLeast(0)
     var done by remember { mutableStateOf(false) }
-    val balance = WalletStore.wallet.value.balance
+    var paying by remember { mutableStateOf(false) }
+    val balance = remember { WalletStore.wallet.value.balance }
     val canPay = balance >= cost
+
+    if (paying) {
+        CoinSpendAnimation(balance, cost) {
+            cb(true, if (practice) "practice: would pay $cost (balance $balance)" else "paid $cost, balance now ${WalletStore.balance}")
+        }
+        return
+    }
 
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(20.dp)) {
         Title("Pay to pass.")
@@ -131,18 +142,108 @@ internal fun PayTask(params: Resolved, practice: Boolean, onResult: TaskResult) 
         if (practice) Caption("(practice: nothing will be spent)")
         Button(enabled = canPay && !done, onClick = {
             if (done) return@Button
-            if (practice) {
+            // Spend right away (so it can't be paid twice), then play the animation.
+            if (practice || WalletStore.spend(cost, "Pay task")) {
                 done = true
-                cb(true, "practice: would pay $cost (balance $balance)")
-            } else if (WalletStore.spend(cost, "Pay task")) {
-                done = true
-                cb(true, "paid $cost, balance now ${WalletStore.balance}")
+                paying = true
             }
         }) { Text("Pay $cost") }
         OutlinedButton(enabled = !done, onClick = {
             done = true
             cb(false, if (canPay) "refused to pay $cost" else "couldn't pay $cost (balance $balance)")
         }) { Text("Refuse") }
+    }
+}
+
+/**
+ * Coins drop one by one from the balance into a slot while the balance counts down to
+ * [from] - [cost]. Up to 20 coins are drawn; above that each coin stands for a batch.
+ * At most ~4.6 s, then [onDone].
+ */
+@Composable
+private fun CoinSpendAnimation(from: Int, cost: Int, onDone: () -> Unit) {
+    val done by rememberUpdatedState(onDone)
+    val visual = cost.coerceIn(0, 20)
+    val intervalMs = if (visual <= 1) 0L else minOf(380L, 3400L / (visual - 1))
+    val flightMs = 750L
+    val coin = painterResource(R.drawable.ic_token)
+    var elapsed by remember { mutableLongStateOf(0L) }
+    val sides = remember { List(visual) { (Random.nextFloat() * 2f - 1f) } }
+
+    /** Tokens already gone when coin [i] leaves the counter. */
+    fun paidAfter(i: Int) = if (visual == 0) cost else ((i + 1).toLong() * cost / visual).toInt()
+    val launched = if (visual == 0) 0 else ((elapsed / intervalMs.coerceAtLeast(1)) + 1).toInt().coerceAtMost(visual)
+    val shown = from - (if (launched == 0) 0 else paidAfter(launched - 1))
+
+    LaunchedEffect(Unit) {
+        val start = now()
+        val total = (visual - 1).coerceAtLeast(0) * intervalMs + flightMs + 450
+        while (true) {
+            elapsed = now() - start
+            if (elapsed >= total) break
+            androidx.compose.runtime.withFrameMillis { }
+        }
+        done()
+    }
+
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Title(if (launched < visual || elapsed < (visual - 1).coerceAtLeast(0) * intervalMs + flightMs) "Paying…" else "Paid.")
+        TokenBadge(shown, 30.dp, Color.White)
+        Canvas(Modifier.size(width = 280.dp, height = 300.dp)) {
+            val w = size.width
+            val h = size.height
+            val coinPx = 46.dp.toPx()
+            val start = Offset(w / 2f, coinPx * 0.6f)
+            val slot = Offset(w / 2f, h - 34.dp.toPx())
+            // Glow: how recently a coin landed.
+            var glow = 0f
+            for (i in 0 until visual) {
+                val since = elapsed - (i * intervalMs + flightMs)
+                if (since in 0..500) glow = max(glow, 1f - since / 500f)
+            }
+            // The slot.
+            val slotW = 120.dp.toPx()
+            val slotH = 14.dp.toPx()
+            drawCircle(
+                androidx.compose.ui.graphics.Brush.radialGradient(
+                    listOf(Accent.copy(alpha = 0.45f * glow), Color.Transparent), slot, slotW * 0.9f,
+                ),
+                slotW * 0.9f, slot,
+            )
+            drawRoundRect(Color(0xFF0B0D10), Offset(slot.x - slotW / 2, slot.y - slotH / 2),
+                androidx.compose.ui.geometry.Size(slotW, slotH), androidx.compose.ui.geometry.CornerRadius(slotH / 2))
+            drawRoundRect(Accent.copy(alpha = 0.55f + 0.45f * glow), Offset(slot.x - slotW / 2, slot.y - slotH / 2),
+                androidx.compose.ui.geometry.Size(slotW, slotH), androidx.compose.ui.geometry.CornerRadius(slotH / 2),
+                style = Stroke(1.5.dp.toPx()))
+            // Sparkles where the latest coin went in.
+            if (glow > 0f) {
+                for (k in 0 until 8) {
+                    val ang = k * (Math.PI / 4) + 0.3
+                    val r1 = slotH * (0.8f + 2.2f * (1f - glow))
+                    val r2 = r1 + slotH * 0.9f
+                    drawLine(Accent.copy(alpha = glow),
+                        Offset(slot.x + (kotlin.math.cos(ang) * r1).toFloat() * 2.2f, slot.y + (kotlin.math.sin(ang) * r1).toFloat()),
+                        Offset(slot.x + (kotlin.math.cos(ang) * r2).toFloat() * 2.2f, slot.y + (kotlin.math.sin(ang) * r2).toFloat()),
+                        1.5.dp.toPx())
+                }
+            }
+            // The coins in flight.
+            for (i in 0 until visual) {
+                val t = elapsed - i * intervalMs
+                if (t < 0 || t > flightMs) continue
+                val u = t.toFloat() / flightMs
+                val x = start.x + (slot.x - start.x) * u + kotlin.math.sin(Math.PI * u).toFloat() * sides[i] * 70.dp.toPx()
+                val y = start.y + (slot.y - start.y) * (u * u) - kotlin.math.sin(Math.PI * u).toFloat() * 30.dp.toPx()
+                val flipX = max(0.15f, abs(kotlin.math.cos(u * Math.PI * 3).toFloat()))
+                val sink = if (u > 0.85f) 1f - (u - 0.85f) / 0.15f else 1f
+                translate(x - coinPx / 2, y - coinPx / 2) {
+                    scale(flipX * sink, sink, Offset(coinPx / 2, coinPx / 2)) {
+                        with(coin) { draw(androidx.compose.ui.geometry.Size(coinPx, coinPx), alpha = 0.4f + 0.6f * sink) }
+                    }
+                }
+            }
+        }
+        Caption("−$cost", Accent)
     }
 }
 

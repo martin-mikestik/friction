@@ -46,6 +46,7 @@ import dev.martin.friction.engine.Resolved
 import dev.martin.friction.engine.TaskTypes
 import dev.martin.friction.engine.TaskVariant
 import dev.martin.friction.engine.resolveAll
+import dev.martin.friction.gate.ChoosePicker
 import dev.martin.friction.gate.TaskHost
 import dev.martin.friction.service.GateController
 import dev.martin.friction.service.GateGuard
@@ -342,23 +343,16 @@ class FrictionActivity : ComponentActivity() {
                         }
                     }
                 }
-                is Phase.Choosing -> Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(12.dp),
-                    modifier = Modifier.verticalScroll(rememberScrollState()),
-                ) {
-                    Small("Task ${p.index + 1} of ${steps.size} · " + (route + p.chooser.name).joinToString(" → "))
-                    Big("Choose your task.")
+                is Phase.Choosing -> Box(Modifier.verticalScroll(rememberScrollState())) {
+                    val header = "Task ${p.index + 1} of ${steps.size} · " + (route + p.chooser.name).joinToString(" → ")
                     if (p.options.isEmpty()) {
-                        Button(onClick = { choose(p, null) }) { Text("Continue") }
-                    }
-                    p.options.forEach { o ->
-                        OutlinedButton(onClick = { choose(p, o) }, modifier = Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(vertical = 6.dp)) {
-                                Text(o.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                Text(summarizeVariant(ConfigStore.current, o), color = Color(0xFFAAAAAA), fontSize = 13.sp)
-                            }
+                        Centered {
+                            Small(header)
+                            Big("Nothing to choose from.")
+                            Button(onClick = { choose(p, null) }) { Text("Continue") }
                         }
+                    } else {
+                        ChoosePicker(header, p.options, ConfigStore.current) { choose(p, it) }
                     }
                 }
                 is Phase.Between -> Centered {

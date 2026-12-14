@@ -1,4 +1,4 @@
-# Friction — specification (v0.7)
+# Friction — specification (v0.8)
 
 Goal: use *learned helplessness* to make opening social media apps tedious and uncertain.
 When a group of apps runs out of free time for the day, opening it requires passing a
@@ -71,15 +71,15 @@ group for a while.
 
 | Type | Variables | Pass |
 |---|---|---|
-| **Wait** | seconds | wait it out |
+| **Wait** | seconds | wait it out; a single grey ring fills with a random hue (no rounded ends) |
 | **Fate** (dice) | chance % | a monochrome wheel of fortune with 20 segments; light ✓ segments win, and their share shows the chance (rounded to 5 %, at least one of each kind unless 0 % / 100 %). Press Spin; the outcome is drawn with the exact chance and the wheel coasts 5–7 turns to a matching segment. A haptic tick per peg (rate-limited), a thud on landing; result and Continue afterwards |
 | **Shake** | target intensity (m/s², gravity removed, smoothed ~0.3 s), allowed deviation ±, hold time, deadline to reach the band, how long you may stray outside the band | reach the band before the deadline, then hold it; being outside longer than allowed = fail |
 | **Tilt** | max target angle, tolerance (°), hold time, deadline | a random target on both axes; roll the "ball" into the ring and hold it; the deadline covers reaching and holding |
 | **Type** | length, character set (letters / digits / both / look-alikes such as `l1I O0`), case sensitivity, deadline (0 = none) | retype exactly and submit; no paste or keyboard suggestions (one character at a time) |
-| **Pay** | cost (tokens) | press Pay. Refuse = fail; not enough tokens = Pay is disabled, so Refuse is the only way out |
+| **Pay** | cost (tokens) | press Pay: the tokens are spent at once, then coins drop one by one from the balance into a slot while it counts down (≤ 20 coins drawn, batches above that, ≤ ~4.6 s). Refuse = fail; not enough tokens = Pay is disabled, so Refuse is the only way out |
 | **Surrender** | tokens paid for surrendering | "Let go" = **fail** (with the block) but you get the tokens; "Proceed" = pass, free |
 | **Uncertain fate** | mean (shown), variance (s²) | Start, then Stop whenever you like. A hidden time *x* ~ N(mean, variance) (negative draws re-drawn) is drawn; stopping before *x* = fail. No wait is ever completely safe. Afterwards a chart shows the distribution, where *x* landed, how long you waited and the chance that wait had; it stays until you press Continue |
-| **Choose your task** | options: a list of task variants (≥ 2) | pick one; it then runs in this step and its result counts |
+| **Choose your task** | options: a list of task variants (≥ 2) | the options are round task-type icons in a row (wrapping); tapping one enlarges it and opens a panel with its settings, and only the ✓ button there chooses it; tapping elsewhere closes the panel. Pick one; it then runs in this step and its result counts |
 | **Random task** | options, as for Choose | one option is picked at random (equal odds) and runs in this step |
 
 Choose and Random tasks may contain each other, to any depth, but never in a loop: the option picker hides any variant that leads back to the one being edited (`Config.canBeOption`). At run time the screen resolves them step by step (a depth limit of 8 is a backstop) and the header shows the path, e.g. "Random → Your pick → Wait 60 s".
