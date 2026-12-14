@@ -98,6 +98,8 @@ object Json {
                             .put("interruptions", strArray(st.session.interruptionIds))
                             .put("launcherMinSeconds", st.session.launcherMinSeconds)
                             .put("launcherMaxSeconds", st.session.launcherMaxSeconds)
+                            .put("lengthIsUsage", st.session.lengthIsUsage)
+                            .put("endsOnLeave", st.session.endsOnLeave)
                         st.session.lengthMinutes?.let { session.put("lengthMinutes", it) }
                         val so = JSONObject().put("durationMinutes", st.durationMinutes).put("session", session)
                         st.taskSequenceId?.let { so.put("taskSequence", it) }
@@ -144,6 +146,8 @@ object Json {
                         taskSequenceId = st.str("taskSequence"),
                         session = SessionRules(
                             lengthMinutes = s.dbl("lengthMinutes"),
+                            lengthIsUsage = s.optBoolean("lengthIsUsage", false),
+                            endsOnLeave = s.optBoolean("endsOnLeave", false),
                             interruptionIds = s.optJSONArray("interruptions").strings(),
                             launcherMinSeconds = s.optDouble("launcherMinSeconds", 60.0),
                             launcherMaxSeconds = s.optDouble("launcherMaxSeconds", 180.0),
@@ -171,7 +175,8 @@ object Json {
                 .put("launcherRemainingMs", s.launcherRemainingMs)
                 .put("debugExtraUsageMs", s.debugExtraUsageMs)
             s.session?.let {
-                o.put("session", JSONObject().put("startedAtMs", it.startedAtMs).put("endsAtMs", it.endsAtMs).put("stageIndex", it.stageIndex))
+                o.put("session", JSONObject().put("startedAtMs", it.startedAtMs).put("endsAtMs", it.endsAtMs).put("stageIndex", it.stageIndex)
+                    .put("usedMs", it.usedMs))
             }
             s.interruption?.let { a ->
                 val params = JSONObject()
@@ -189,7 +194,7 @@ object Json {
         for (id in root.keyList()) {
             val o = root.getJSONObject(id)
             val session = o.optJSONObject("session")?.let {
-                SessionState(it.getLong("startedAtMs"), it.getLong("endsAtMs"), it.getInt("stageIndex"))
+                SessionState(it.getLong("startedAtMs"), it.getLong("endsAtMs"), it.getInt("stageIndex"), it.optLong("usedMs", 0L))
             }
             val interruption = o.optJSONObject("interruption")?.let { a ->
                 val p = a.getJSONObject("params")

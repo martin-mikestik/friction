@@ -266,7 +266,14 @@ fun StatusScreen(nav: Nav) {
                     }
                     val sess = st.session
                     if (sess != null && st.dayStartMs == dayStart) {
-                        val left = if (sess.endsAtMs == Long.MAX_VALUE) "unlimited" else fmtDuration((sess.endsAtMs - now).coerceAtLeast(0)) + " left"
+                        val rules = stages.getOrNull(sess.stageIndex)?.session
+                        val usageLimit = Engine.usageLimitMs(rules)
+                        var left = when {
+                            usageLimit != null -> fmtDuration((usageLimit - sess.usedMs).coerceAtLeast(0)) + " of use left"
+                            sess.endsAtMs == Long.MAX_VALUE -> "unlimited"
+                            else -> fmtDuration((sess.endsAtMs - now).coerceAtLeast(0)) + " left"
+                        }
+                        if (rules?.endsOnLeave == true) left += " · one-time pass"
                         Text("Session: $left", color = OkGreen)
                         if (st.interruption != null) Text("Interruption active", color = Muted)
                     } else {

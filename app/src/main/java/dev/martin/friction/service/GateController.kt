@@ -39,7 +39,8 @@ object GateController {
 
     private fun save(group: AppGroup, old: GroupState, new: GroupState) {
         // Persist whenever something important changed; interruption countdowns are saved periodically.
-        val important = old.dayStartMs != new.dayStartMs || old.session != new.session ||
+        // (The session's in-app counter changes every tick; it's saved with the periodic saves.)
+        val important = old.dayStartMs != new.dayStartMs || old.session?.copy(usedMs = 0) != new.session?.copy(usedMs = 0) ||
             old.blockedUntilMs != new.blockedUntilMs || old.debugExtraUsageMs != new.debugExtraUsageMs ||
             (old.interruption == null) != (new.interruption == null)
         StateStore.put(group.id, new, persist = important)
@@ -95,6 +96,18 @@ object GateController {
             StatsLog.event("interruption", "group" to group.name, "note" to it)
         }
         return res.state.interruption
+    }
+
+    /** User left the group's apps: a one-time pass ends here. */
+    fun onLeftGroup(groupId: String) {
+        val cfg = ConfigStore.current
+        val group = cfg.group(groupId) ?: return
+        val old = state(groupId)
+        val new = Engine.onLeftGroup(cfg, group, old) ?: return
+        save(group, old, new)
+        StateStore.save()
+        FLog.i(AREA, "[${group.name}] left the app -> one-time pass used up")
+        StatsLog.event("pass_used", "group" to group.name)
     }
 
     fun onSequenceResult(groupId: String, sequenceId: String, outcome: SequenceOutcome, detail: String) {

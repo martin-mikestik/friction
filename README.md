@@ -84,6 +84,15 @@ repo's releases and update the app for you. A private repo needs a GitHub token 
 3. **Unrestricted battery**: helps keep Samsung from killing the service.
 4. **Usage access**: measures today's usage per group (decides the stage).
 
+## Testing checklist (v0.4)
+
+- [ ] Stage sequences → a stage → "One-time pass" on: pass the tasks, use the app, go home, reopen → tasks again.
+- [ ] Same stage: length "Time in the app", 1 min (for testing): after a minute of use the tasks appear over the app.
+- [ ] Fail any task for real: the failure screen stays until OK, then Anki opens (and the group is blocked).
+- [ ] Math: right answers flash green and tick; a wrong one shakes, buzzes and shows the answer.
+- [ ] Factor (Save & try): formulas render; tap an answer.
+- [ ] Memory shows a countdown bar; Reflex failures say your time.
+
 ## Testing checklist (v0.3: tokens and new tasks)
 
 - [ ] Home → **Tokens** → New → pick Anki, "every 1 min → 1 token" (short, for testing) → Save.

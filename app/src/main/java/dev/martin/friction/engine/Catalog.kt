@@ -27,6 +27,7 @@ object TaskTypes {
     const val MEMORY = "memory"
     const val PRESS = "press"
     const val JUSTIFY = "justify"
+    const val FACTOR = "factor"
 
     // variable keys
     const val SECONDS = "seconds"
@@ -167,6 +168,15 @@ object TaskTypes {
         TypeDef(
             PRESS, "Press and hold", "Keep your finger on the button for n seconds. Letting go early is a fail.",
             listOf(ParamSpec(SECONDS, "Hold for", ParamKind.NUMBER, fixed(15.0), 1.0, 600.0, "s")),
+        ),
+        TypeDef(
+            FACTOR, "Factor", "Factor a quadratic polynomial: pick the right factorisation of four. One wrong pick is a fail.",
+            listOf(
+                ParamSpec(COUNT, "Problems", ParamKind.INTEGER, fixed(2.0), 1.0, 20.0),
+                ParamSpec(DIFFICULTY, "Difficulty", ParamKind.CHOICE, fixed(1.0), 0.0, (Factoring.DIFFICULTIES.size - 1).toDouble(),
+                    choices = Factoring.DIFFICULTIES),
+                ParamSpec(DEADLINE, "Deadline (all problems)", ParamKind.NUMBER, fixed(0.0), 0.0, 3600.0, "s", help = "0 = no deadline"),
+            ),
         ),
         TypeDef(
             JUSTIFY, "Justify", "Write down why you want to open the app. Any honest text of the required length passes.",

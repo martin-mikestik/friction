@@ -201,10 +201,9 @@ class FrictionActivity : ComponentActivity() {
         }
         phase = Phase.Failed(index, reason)
         FLog.i(AREA, "sequence FAILED: $reason")
+        // The failure screen stays until the user presses OK (then Anki opens, see exitAfterFailure).
         if (!practice) {
             GateController.onSequenceResult(groupId, sequenceId, SequenceOutcome.FAILED, "task ${index + 1}: $reason")
-            // Long reasons (e.g. which words were already used) stay up longer so they can be read.
-            handler.postDelayed({ goHome("after failure") }, (2500L + 40L * reason.length).coerceAtMost(9000L))
         }
     }
 
@@ -222,7 +221,7 @@ class FrictionActivity : ComponentActivity() {
             else -> when (phase) {
                 Phase.Intro -> letGo("back on intro")
                 is Phase.Running, is Phase.Choosing, is Phase.Between -> fail("pressed Back")
-                is Phase.Failed -> goHome("back after failure")
+                is Phase.Failed -> exitAfterFailure("back after failure")
                 Phase.Passed -> {}
             }
         }
@@ -248,6 +247,26 @@ class FrictionActivity : ComponentActivity() {
     private fun closeToApp() {
         if (closing) return
         closing = true
+        finish()
+    }
+
+    /** Hardwired: after a failed sequence, open Anki (falls back to the home screen if it isn't installed). */
+    private fun exitAfterFailure(reason: String) {
+        if (closing) return
+        val anki = packageManager.getLaunchIntentForPackage(ANKI_PACKAGE)
+        if (anki == null) {
+            FLog.w(AREA, "Anki ($ANKI_PACKAGE) not installed -> home")
+            goHome(reason)
+            return
+        }
+        closing = true
+        FLog.i(AREA, "opening Anki after failure ($reason)")
+        try {
+            startActivity(anki.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (e: Exception) {
+            FLog.e(AREA, "opening Anki failed", e)
+            startActivity(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
         finish()
     }
 
@@ -326,7 +345,7 @@ class FrictionActivity : ComponentActivity() {
                     } else {
                         val minutes = ConfigStore.current.taskSequence(sequenceId)?.failBlockMinutes ?: 0.0
                         Small("$groupName is blocked for ${formatMinutes(minutes)}.")
-                        OutlinedButton(onClick = { goHome("ok after failure") }) { Text("OK") }
+                        Button(onClick = { exitAfterFailure("ok after failure") }) { Text("OK") }
                     }
                 }
                 Phase.Passed -> Centered {
@@ -339,6 +358,8 @@ class FrictionActivity : ComponentActivity() {
 
     companion object {
         private const val AREA = "Screen"
+        /** Opened after every failed sequence. */
+        const val ANKI_PACKAGE = "com.ichi2.anki"
         const val EXTRA_MODE = "mode"
         const val EXTRA_GROUP = "group"
         const val EXTRA_SEQUENCE = "sequence"

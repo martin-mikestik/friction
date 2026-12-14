@@ -95,6 +95,7 @@ fun TaskHost(typeId: String, params: Resolved, practice: Boolean, onResult: Task
         TaskTypes.MEMORY -> MemoryTask(params, onResult)
         TaskTypes.PRESS -> PressTask(params, onResult)
         TaskTypes.JUSTIFY -> JustifyTask(params, onResult)
+        TaskTypes.FACTOR -> FactorTask(params, onResult)
         else -> {
             val cb by rememberUpdatedState(onResult)
             LaunchedEffect(Unit) { cb(false, "unknown task type $typeId") }
@@ -149,11 +150,10 @@ private fun FateTask(params: Resolved, onResult: TaskResult) {
     val roll = remember { Random.nextDouble() * 100.0 }
     val passed = roll < chance
     var revealed by remember { mutableStateOf(false) }
+    var reported by remember { mutableStateOf(false) }
     LaunchedEffect(Unit) {
         delay(3500)
         revealed = true
-        delay(1300)
-        cb(passed, "roll=%.1f chance=%.1f".format(roll, chance))
     }
     val transition = rememberInfiniteTransition(label = "fate")
     val pulse by transition.animateFloat(
@@ -172,6 +172,12 @@ private fun FateTask(params: Resolved, onResult: TaskResult) {
             } else {
                 drawCircle((if (passed) Good else Bad).copy(alpha = 0.8f), radius = r * 0.6f)
             }
+        }
+        if (revealed) {
+            Button(enabled = !reported, onClick = {
+                reported = true
+                cb(passed, "roll=%.1f chance=%.1f".format(roll, chance))
+            }) { Text("Continue") }
         }
     }
 }

@@ -11,9 +11,11 @@ import kotlin.random.Random
 
 data class SessionState(
     val startedAtMs: Long,
-    /** Long.MAX_VALUE = unlimited. */
+    /** Long.MAX_VALUE = unlimited (or usage-based). */
     val endsAtMs: Long,
     val stageIndex: Int,
+    /** In-app time used during this session (for usage-based session lengths). */
+    val usedMs: Long = 0L,
 )
 
 data class ActiveInterruption(
@@ -131,12 +133,16 @@ object Engine {
 
         val session = s.session
         if (session != null) {
+            val rules = stages.getOrNull(session.stageIndex)?.session
+            val usageLimitMs = usageLimitMs(rules)
             val endReason = when {
                 session.stageIndex != idx -> "stage changed ${session.stageIndex + 1} -> ${idx + 1}"
                 nowMs >= session.endsAtMs -> "session time is up"
+                usageLimitMs != null && session.usedMs >= usageLimitMs -> "used for ${usageLimitMs / 60_000.0} min"
                 else -> null
             }
             if (endReason == null) return Evaluation(s, Verdict.Allow, notes)
+            val usedUp = usageLimitMs != null && session.stageIndex == idx && session.usedMs >= usageLimitMs
 
             notes += "session ended: $endReason"
             s = s.copy(session = null, launcherRemainingMs = -1L, interruption = null)
@@ -145,8 +151,10 @@ object Engine {
                 notes += "stage ${idx + 1} is free -> new session"
                 return Evaluation(s, Verdict.Allow, notes)
             }
-            if (trigger == Trigger.TICK) return Evaluation(s, Verdict.Kick(endReason), notes)
-            // Trigger.OPEN: the session ended while they were away; fall through to the gate.
+            // Clock time / stage change while inside: send them home. A used-up usage session instead
+            // asks for the tasks again right away, over the app.
+            if (trigger == Trigger.TICK && !usedUp) return Evaluation(s, Verdict.Kick(endReason), notes)
+            // Trigger.OPEN (ended while away) or usage used up: fall through to the gate.
         }
 
         if (nowMs < s.blockedUntilMs) return Evaluation(s, Verdict.Block(s.blockedUntilMs), notes)
@@ -159,9 +167,16 @@ object Engine {
         return Evaluation(s, Verdict.RunSequence(stage.taskSequenceId!!, idx), notes)
     }
 
+    /** In-app ms a usage-based session may last; null = not usage-based. */
+    fun usageLimitMs(rules: SessionRules?): Long? {
+        val len = rules?.lengthMinutes ?: return null
+        if (!rules.lengthIsUsage || len <= 0.0) return null
+        return (len * 60_000).toLong()
+    }
+
     fun startSession(config: Config, state: GroupState, stage: Stage, stageIndex: Int, nowMs: Long, rng: Random): GroupState {
         val len = stage.session.lengthMinutes
-        val ends = if (len == null || len <= 0.0) Long.MAX_VALUE else nowMs + (len * 60_000).toLong()
+        val ends = if (len == null || len <= 0.0 || stage.session.lengthIsUsage) Long.MAX_VALUE else nowMs + (len * 60_000).toLong()
         return state.copy(
             session = SessionState(nowMs, ends, stageIndex),
             launcherRemainingMs = armLauncher(config, stage.session, rng),
@@ -189,6 +204,17 @@ object Engine {
             interruption = null,
         )
 
+    /**
+     * The user left the group's apps (another app, home, screen off). A one-time pass
+     * ([SessionRules.endsOnLeave]) is used up; returns null if nothing changes.
+     */
+    fun onLeftGroup(config: Config, group: AppGroup, state: GroupState): GroupState? {
+        val session = state.session ?: return null
+        val rules = stagesOf(config, group).getOrNull(session.stageIndex)?.session ?: return null
+        if (!rules.endsOnLeave) return null
+        return state.copy(session = null, launcherRemainingMs = -1L, interruption = null)
+    }
+
     private fun armLauncher(config: Config, rules: SessionRules, rng: Random): Long {
         if (rules.interruptionIds.none { config.interruptionVariant(it) != null }) return -1L
         val lo = minOf(rules.launcherMinSeconds, rules.launcherMaxSeconds).coerceAtLeast(1.0)
@@ -201,9 +227,11 @@ object Engine {
      * Advance interruptions by [elapsedMs] of *in-app* time (call only while the user
      * is inside one of the group's apps, so everything pauses when they leave).
      */
-    fun tickInterruptions(config: Config, group: AppGroup, state: GroupState, elapsedMs: Long, rng: Random): TickResult {
-        val session = state.session
-            ?: return TickResult(state.copy(interruption = null, launcherRemainingMs = -1L), null)
+    fun tickInterruptions(config: Config, group: AppGroup, state0: GroupState, elapsedMs: Long, rng: Random): TickResult {
+        val session = state0.session
+            ?: return TickResult(state0.copy(interruption = null, launcherRemainingMs = -1L), null)
+        // Count in-app time for usage-based session lengths.
+        val state = state0.copy(session = session.copy(usedMs = session.usedMs + elapsedMs.coerceAtLeast(0L)))
         val rules = stagesOf(config, group).getOrNull(session.stageIndex)?.session
             ?: return TickResult(state, null)
 

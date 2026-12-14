@@ -118,6 +118,6 @@ class RewardsTest {
     fun everyTaskTypeHasAUniqueId() {
         val ids = TaskTypes.all.map { it.id }
         assertEquals(ids.size, ids.toSet().size)
-        assertEquals(16, ids.size)
+        assertEquals(17, ids.size)
     }
 }

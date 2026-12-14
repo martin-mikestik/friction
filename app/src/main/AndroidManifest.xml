@@ -4,6 +4,8 @@
 
     <!-- Fallback that also allows starting our screen from the background -->
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <!-- Haptic feedback in tasks (right / wrong answers) -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- Lets us show the "don't optimise battery" system dialog -->
     <uses-permission android:name="android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS" />
 

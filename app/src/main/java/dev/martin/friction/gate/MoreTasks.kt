@@ -5,7 +5,9 @@ import android.hardware.Sensor
 import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
@@ -33,6 +35,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -51,6 +54,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
@@ -71,6 +75,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -86,6 +91,7 @@ import dev.martin.friction.engine.TaskTypes
 import dev.martin.friction.engine.Words
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -507,6 +513,7 @@ private fun makeProblem(difficulty: Int, rng: Random): Problem = when (difficult
 @Composable
 internal fun MathTask(params: Resolved, onResult: TaskResult) {
     val cb by rememberUpdatedState(onResult)
+    val context = LocalContext.current
     val count = (params[TaskTypes.COUNT] ?: 3.0).roundToInt().coerceAtLeast(1)
     val difficulty = (params[TaskTypes.DIFFICULTY] ?: 1.0).roundToInt()
     val deadlineMs = ((params[TaskTypes.DEADLINE] ?: 60.0) * 1000).toLong()
@@ -514,25 +521,52 @@ internal fun MathTask(params: Resolved, onResult: TaskResult) {
     var index by remember { mutableIntStateOf(0) }
     var input by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
+    /** 0 = answering, 1 = just got it right, -1 = just got it wrong (animations play). */
+    var feedback by remember { mutableIntStateOf(0) }
+    var feedbackKey by remember { mutableIntStateOf(0) }
     var timeLeft by remember { mutableLongStateOf(deadlineMs) }
     val focus = remember { FocusRequester() }
     val keyboard = LocalSoftwareKeyboardController.current
 
+    val flash = remember { Animatable(0f) }
+    val pop = remember { Animatable(1f) }
+    val shake = remember { Animatable(0f) }
+
     fun submit() {
-        if (done || input.isBlank()) return
+        if (done || feedback != 0 || input.isBlank()) return
         val p = problems[index]
-        val given = input.trim().toLongOrNull()
-        if (given != p.answer) {
-            done = true
-            cb(false, "${p.text} = ${p.answer}, you wrote ${input.trim()}")
-            return
-        }
-        input = ""
-        if (index == problems.lastIndex) {
-            done = true
-            cb(true, "solved $count problem(s)")
+        feedback = if (input.trim().toLongOrNull() == p.answer) 1 else -1
+        feedbackKey++
+    }
+
+    // Plays the right / wrong animation, then moves on.
+    LaunchedEffect(feedbackKey) {
+        if (feedbackKey == 0) return@LaunchedEffect
+        val p = problems[index]
+        if (feedback == 1) {
+            Haptics.good(context)
+            flash.snapTo(1f)
+            launch { flash.animateTo(0f, tween(550)) }
+            pop.snapTo(1f)
+            pop.animateTo(1.28f, tween(110))
+            pop.animateTo(1f, spring(dampingRatio = 0.35f, stiffness = 500f))
+            delay(150)
+            if (index == problems.lastIndex) {
+                done = true
+                cb(true, "solved $count problem(s)")
+            } else {
+                index++
+                input = ""
+                feedback = 0
+            }
         } else {
-            index++
+            done = true
+            Haptics.bad(context)
+            flash.snapTo(1f)
+            launch { flash.animateTo(0f, tween(900)) }
+            for (x in listOf(-22f, 20f, -16f, 12f, -7f, 3f, 0f)) shake.animateTo(x, tween(45))
+            delay(1100)
+            cb(false, "${p.text} = ${p.answer}, you wrote ${input.trim()}")
         }
     }
 
@@ -555,20 +589,40 @@ internal fun MathTask(params: Resolved, onResult: TaskResult) {
         }
     }
 
+    val tint = if (feedback == -1) Bad else Good
     Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
         Title("Solve.")
         Caption("Problem ${index + 1} of $count" + if (deadlineMs > 0) " · ${deadlineText(timeLeft)}" else "")
-        Text(problems[index].text + " =", color = Accent, fontSize = 40.sp, fontFamily = FontFamily.Monospace)
+        Box(contentAlignment = Alignment.Center) {
+            Canvas(Modifier.size(width = 300.dp, height = 110.dp)) {
+                drawRoundRect(tint.copy(alpha = 0.45f * flash.value), cornerRadius = androidx.compose.ui.geometry.CornerRadius(40f))
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.graphicsLayer { scaleX = pop.value; scaleY = pop.value; translationX = shake.value * density },
+            ) {
+                Text(problems[index].text + " =", color = if (feedback == -1) Bad else Accent, fontSize = 40.sp, fontFamily = FontFamily.Monospace)
+                if (feedback == 1) Text(" ✓", color = Good, fontSize = 40.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        if (feedback == -1) {
+            Text("${problems[index].answer}", color = Good, fontSize = 30.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
+        }
         OutlinedTextField(
             value = input,
-            onValueChange = { v -> if (v.length <= 12 && v.all { it.isDigit() || it == '-' }) input = v },
+            onValueChange = { v -> if (feedback == 0 && v.length <= 12 && v.all { it.isDigit() || it == '-' }) input = v },
             singleLine = true,
-            textStyle = TextStyle(color = Color.White, fontSize = 26.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center),
+            isError = feedback == -1,
+            textStyle = TextStyle(
+                color = if (feedback == -1) Bad else if (feedback == 1) Good else Color.White,
+                fontSize = 26.sp, fontFamily = FontFamily.Monospace, textAlign = TextAlign.Center,
+                textDecoration = if (feedback == -1) TextDecoration.LineThrough else null,
+            ),
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
             keyboardActions = KeyboardActions(onDone = { submit() }),
-            modifier = Modifier.width(220.dp).focusRequester(focus),
+            modifier = Modifier.width(220.dp).focusRequester(focus).graphicsLayer { translationX = shake.value * density },
         )
-        Button(enabled = !done && input.isNotBlank(), onClick = { submit() }) { Text("Answer") }
+        Button(enabled = !done && feedback == 0 && input.isNotBlank(), onClick = { submit() }) { Text("Answer") }
     }
 }
 
@@ -581,19 +635,28 @@ internal fun ReflexTask(params: Resolved, onResult: TaskResult) {
     val windowMs = (params[TaskTypes.WINDOW] ?: 600.0).toLong()
     var round by remember { mutableIntStateOf(0) }
     var greenAt by remember { mutableLongStateOf(0L) } // 0 = still waiting for green
+    var late by remember { mutableStateOf(false) } // the window passed; waiting for the (late) tap
+    var lastMs by remember { mutableStateOf<Long?>(null) }
     var done by remember { mutableStateOf(false) }
     val times = remember { mutableListOf<Long>() }
 
-    // One effect per round: wait a random time, turn green, then fail if no tap in time.
+    fun earlier() = if (times.isEmpty()) "" else " (earlier rounds: ${times.joinToString(", ")} ms)"
+
+    // One effect per round: wait a random time, turn green, then wait for the tap.
     LaunchedEffect(round) {
         greenAt = 0L
+        late = false
         delay(Random.nextLong(1500, 5000))
         if (done) return@LaunchedEffect
         greenAt = now()
         delay(windowMs)
-        if (!done && greenAt != 0L) {
+        if (done || greenAt == 0L) return@LaunchedEffect
+        // Too slow already; give them a few seconds to tap so we can tell them their time.
+        late = true
+        delay(4000)
+        if (!done) {
             done = true
-            cb(false, "too slow in round ${round + 1} (limit ${windowMs}ms; earlier: $times)")
+            cb(false, "No tap in round ${round + 1} (limit $windowMs ms)${earlier()}")
         }
     }
 
@@ -602,16 +665,21 @@ internal fun ReflexTask(params: Resolved, onResult: TaskResult) {
         val g = greenAt
         if (g == 0L) {
             done = true
-            cb(false, "tapped too early in round ${round + 1}")
+            cb(false, "Tapped before green in round ${round + 1}${earlier()}")
             return
         }
         val rt = now() - g
-        if (rt > windowMs) return // the timeout above reports it
+        if (rt > windowMs) {
+            done = true
+            cb(false, "Too slow in round ${round + 1}: $rt ms (limit $windowMs ms)${earlier()}")
+            return
+        }
         times += rt
+        lastMs = rt
         greenAt = 0L
         if (round == rounds - 1) {
             done = true
-            cb(true, "reaction times ms: $times")
+            cb(true, "reaction times: ${times.joinToString(", ")} ms")
         } else {
             round++
         }
@@ -623,13 +691,14 @@ internal fun ReflexTask(params: Resolved, onResult: TaskResult) {
         val green = greenAt != 0L
         Box(
             Modifier.size(260.dp).clip(RoundedCornerShape(24.dp))
-                .background(if (green) Good else Color(0xFF3A3F47))
+                .background(if (late) Bad else if (green) Good else Color(0xFF3A3F47))
                 .pointerInput(Unit) { detectTapGestures(onPress = { tap() }) },
             contentAlignment = Alignment.Center,
         ) {
-            Text(if (green) "TAP!" else "wait…", color = if (green) Color.Black else Color(0xFFAAAAAA), fontSize = 30.sp,
-                fontWeight = FontWeight.Bold)
+            Text(if (late) "TOO SLOW" else if (green) "TAP!" else "wait…", color = if (green) Color.Black else Color(0xFFAAAAAA),
+                fontSize = 30.sp, fontWeight = FontWeight.Bold)
         }
+        lastMs?.let { Caption("Last: $it ms", Good) }
     }
 }
 
@@ -642,12 +711,18 @@ internal fun MemoryTask(params: Resolved, onResult: TaskResult) {
     val showMs = ((params[TaskTypes.SHOW_TIME] ?: 3.0) * 1000).toLong()
     val target = remember { (1..length).map { Random.nextInt(10) }.joinToString("") }
     var showing by remember { mutableStateOf(true) }
+    var leftMs by remember { mutableLongStateOf(showMs) }
     var input by remember { mutableStateOf("") }
     var done by remember { mutableStateOf(false) }
     val focus = remember { FocusRequester() }
 
     LaunchedEffect(Unit) {
-        delay(showMs)
+        val start = now()
+        while (true) {
+            leftMs = (showMs - (now() - start)).coerceAtLeast(0)
+            if (leftMs <= 0) break
+            delay(33)
+        }
         showing = false
         delay(100)
         try {
@@ -667,6 +742,13 @@ internal fun MemoryTask(params: Resolved, onResult: TaskResult) {
         if (showing) {
             Text(target.chunked(3).joinToString(" "), color = Accent, fontSize = 38.sp, fontFamily = FontFamily.Monospace,
                 letterSpacing = 2.sp, textAlign = TextAlign.Center)
+            LinearProgressIndicator(
+                progress = { leftMs.toFloat() / showMs },
+                modifier = Modifier.width(240.dp).height(8.dp).clip(RoundedCornerShape(4.dp)),
+                color = Accent,
+                trackColor = Color(0xFF3A3F47),
+            )
+            Caption("%.1f s".format(leftMs / 1000.0))
         } else {
             OutlinedTextField(
                 value = input,

@@ -1,4 +1,4 @@
-# Friction — specification (v0.3)
+# Friction — specification (v0.4)
 
 Goal: use *learned helplessness* to make opening social media apps tedious and uncertain.
 When a group of apps runs out of free time for the day, opening it requires passing a
@@ -17,7 +17,7 @@ group for a while.
 | A2 | **App Group**: named set of apps with one stage sequence and one shared usage budget. An app can be in at most one group | `AppGroup` |
 | O1 | **Stage Sequence**: named, reusable, ordered list of stages | `StageSequence` |
 | O2 | **Stage**: duration (minutes of the group's *usage*), a task sequence (or none), and session rules | `Stage` |
-| O3 | **Session (Rules)**: what passing unlocks: clock-time length (or unlimited), an interruption set, and launcher settings | `SessionRules`; the running session is `SessionState` |
+| O3 | **Session (Rules)**: what passing unlocks: a length in clock minutes *or minutes of use* (or unlimited), optionally a *one-time pass*, an interruption set, and launcher settings | `SessionRules`; the running session is `SessionState` |
 | I1 | **Interruption Type**: e.g. black clouds | `InterruptionTypes` |
 | I2 | **Interruption Variant**: named type with variables set | `InterruptionVariant` |
 | I3 | **Interruption Set**: the variants a session may show (may be empty) | `SessionRules.interruptionIds` |
@@ -42,11 +42,14 @@ group for a while.
 - Order is fixed. Random variables are rolled when each task starts.
 - **Let Go** (no penalty) exists only on the intro screen and between tasks. Back on the intro counts as Let Go.
 - **Fail** = failing a task, or during/between tasks: pressing Back, leaving the screen (home, recents, another app), the screen turning off, an incoming call. *If in doubt, it's a fail.* Task screens keep the screen awake.
-- On fail: go home, and the whole group is blocked for the sequence's block time (**real time**).
+- On fail: the whole group is blocked for the sequence's block time (**real time**). The failure screen (with the reason, e.g. the expected string) **stays until you press OK**; then **Anki opens** (hardwired, `com.ichi2.anki`; the home screen if Anki isn't installed). Leaving the screen still counts as a fail but just goes home (so a call or screen-off never pops up Anki).
+- Results that need reading wait for a button too: Fate's "Granted / Denied", Uncertain fate's chart, the failure screen.
 - On pass: a session starts with the rules of the stage the group is in.
 
 **Session**
-- Length is **clock time** from unlocking, or unlimited (lasts until the stage changes or the reset).
+- Length is **clock time** from unlocking, **minutes of use** (in-app time, counted by the service), or unlimited (lasts until the stage changes or the reset).
+- When minutes of use run out while you're in the app, the task sequence starts again right there (no kick). E.g. Substack: tasks on every open, and again every 5 minutes of use.
+- **One-time pass** (optional): the session ends as soon as you leave the group's apps or the screen turns off, so every open needs the tasks again. Combines with any length.
 - While it runs, all apps of the group open freely; leaving and coming back is free.
 - A session **always ends when the group moves to another stage**.
 - When a session ends while you're in the app, Friction sends you to the home screen (no warning). In a free stage it renews silently instead.
@@ -79,10 +82,11 @@ group for a while.
 | **Choose your task** | options: a list of task variants (≥ 2; not other Choose tasks) | pick one; it then runs in this step and its result counts |
 | **Words** | number of words, minimum length (default 4), deadline (0 = none) | enter that many English words (bundled SCOWL list, ~65k lowercase words incl. inflections; "cat" ≠ "cats") never entered in *any* Words task before, and submit. A repeated or unknown word = fail, and the screen names it. Every valid new word of the attempt is used up for good, pass or fail |
 | **Hold still** | seconds, sensitivity 1–10, deadline (0 = none) | keep the phone still that long; movement restarts the count |
-| **Math** | problems, difficulty (easy / medium / hard), deadline (0 = none) | answer each; one wrong answer = fail |
-| **Reflex** | rounds, time to react (ms) | tap when the box turns green (after 1.5–5 s); too early or too slow = fail |
-| **Memory** | digits, shown for (s) | type back a number shown briefly |
+| **Math** | problems, difficulty (easy / medium / hard), deadline (0 = none) | answer each; one wrong answer = fail. Right: green flash, pop, light tick. Wrong: shake, red flash, double buzz, the right answer shown |
+| **Reflex** | rounds, time to react (ms) | tap when the box turns green (after 1.5–5 s); too early or too slow = fail, and the failure says your actual time |
+| **Memory** | digits, shown for (s) | type back a number shown briefly (a countdown bar shows how long it stays) |
 | **Press and hold** | seconds | keep a finger on the circle; letting go early = fail |
+| **Factor** | problems, difficulty (easy x²+5x+6 / medium x²−x−12 / hard 6x²+x−2), deadline (0 = none) | pick the right factorisation of four, shown with KaTeX (bundled offline, `assets/katex`, `gate/MathView.kt`); one wrong pick = fail |
 | **Justify** | minimum length (chars) | write why you want to open the app; no pasting. The text is logged |
 
 ## Editing the configuration
@@ -95,7 +99,7 @@ group for a while.
 - `friction.log`: every decision, human-readable (Log screen → Share log).
 - `stats.jsonl`: one JSON event per line (Log screen → Share stats). Events:
   - `task_result`, `sequence_result` (PASSED / FAILED / LET_GO), `task_chosen`
-  - `tokens_gained` (reward app, Surrender, debug), `tokens_spent` (Pay)
+  - `tokens_gained` (reward app, Surrender, debug), `tokens_spent` (Pay), `pass_used` (one-time pass ended by leaving)
   - `open_while_blocked`, `kick`, `interruption`
   - `service_connected` / `service_unbound`
   - `debug_*`

@@ -266,14 +266,32 @@ private fun StageCard(
             }
 
             Text("Unlocked session:")
+            SwitchRow("One-time pass (ends when you leave the app)", stage.session.endsOnLeave) { on ->
+                onChange(stage.copy(session = stage.session.copy(endsOnLeave = on)))
+            }
             val unlimited = stage.session.lengthMinutes == null
-            SwitchRow("Unlimited (until the stage ends)", unlimited) { on ->
+            SwitchRow("No time limit (until the stage ends)", unlimited) { on ->
                 onChange(stage.copy(session = stage.session.copy(lengthMinutes = if (on) null else 15.0)))
             }
             if (!unlimited) {
+                Row {
+                    Row(Modifier.weight(1f)) {
+                        RadioRow("Clock time", !stage.session.lengthIsUsage) {
+                            onChange(stage.copy(session = stage.session.copy(lengthIsUsage = false)))
+                        }
+                    }
+                    Row(Modifier.weight(1f)) {
+                        RadioRow("Time in the app", stage.session.lengthIsUsage) {
+                            onChange(stage.copy(session = stage.session.copy(lengthIsUsage = true)))
+                        }
+                    }
+                }
                 NumberField("Session length", stage.session.lengthMinutes ?: 15.0,
                     { onChange(stage.copy(session = stage.session.copy(lengthMinutes = it))) },
-                    Modifier.fillMaxWidth(), "clock minutes", 0.1, 24 * 60.0)
+                    Modifier.fillMaxWidth(), if (stage.session.lengthIsUsage) "minutes of use" else "clock minutes", 0.1, 24 * 60.0)
+                if (stage.session.lengthIsUsage) {
+                    Hint("When the minutes of use run out while you're in the app, the task sequence starts again right there.")
+                }
             }
 
             Text("Interruptions during the session:")

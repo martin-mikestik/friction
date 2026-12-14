@@ -47,8 +47,12 @@ data class InterruptionVariant(
  * Contains the Interruption Set (I3) and the Interruption Launcher (I4) settings.
  */
 data class SessionRules(
-    /** Clock minutes the session lasts; null = unlimited (until stage change or daily reset). */
+    /** Minutes the session lasts (clock or in-app, see [lengthIsUsage]); null = unlimited (until stage change or daily reset). */
     val lengthMinutes: Double?,
+    /** true: [lengthMinutes] counts minutes of use (in the group's apps) instead of clock time. */
+    val lengthIsUsage: Boolean = false,
+    /** One-time pass: the session ends as soon as the user leaves the group's apps (or the screen turns off). */
+    val endsOnLeave: Boolean = false,
     /** (I3) Interruption Set. Empty = no interruptions. */
     val interruptionIds: List<String> = emptyList(),
     /** (I4) Launcher: wait a random time in [min, max] seconds of in-app time, then launch one. */

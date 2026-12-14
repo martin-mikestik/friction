@@ -159,8 +159,10 @@ class FrictionAccessibilityService : AccessibilityService() {
 
     /** User left the group's apps: pause interruptions (their time stops) and stop ticking. */
     private fun leaveForeground() {
-        if (foregroundGroupId != null) FLog.d(AREA, "left group $foregroundGroupId")
+        val left = foregroundGroupId
+        if (left != null) FLog.d(AREA, "left group $left")
         foregroundGroupId = null
+        if (left != null) GateController.onLeftGroup(left)
         stopTicking()
         if (::overlay.isInitialized) overlay.hide()
         StateStore.save()
