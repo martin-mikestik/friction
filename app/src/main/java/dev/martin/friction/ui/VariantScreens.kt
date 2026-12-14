@@ -124,15 +124,15 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
         }
         if (withOptions) {
             SectionTitle("Options")
-            Hint(if (type?.id == TaskTypes.RANDOM) "One of these runs, picked at random. (Choose and Random tasks can't be options.)"
-                else "The task variants offered. (Choose and Random tasks can't be options.)")
+            Hint(if (type?.id == TaskTypes.RANDOM) "One of these runs, picked at random. Choose and Random tasks may be options, as long as they don't lead back here."
+                else "The task variants offered. Choose and Random tasks may be options, as long as they don't lead back here.")
             options.forEachIndexed { i, oid ->
                 val o = config.taskVariant(oid)
                 Card(Modifier.fillMaxWidth()) {
                     Row(Modifier.padding(start = 14.dp), verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(vertical = 10.dp)) {
                             Text(o?.name ?: "(missing)", fontWeight = FontWeight.SemiBold)
-                            if (o != null) Text(summarize(TaskTypes.byId(o.typeId), o.params), fontSize = 12.sp, color = Muted)
+                            if (o != null) Text(summarizeVariant(config, o), fontSize = 12.sp, color = Muted)
                         }
                         TextButton(onClick = { options = options.move(i, i - 1) }, enabled = i > 0) { Text("↑") }
                         TextButton(onClick = { options = options.filterIndexed { j, _ -> j != i } }) { Text("✕", color = BadRed) }
@@ -155,7 +155,7 @@ fun TaskVariantEditScreen(nav: Nav, id: String?, typeId: String) {
     if (pickingOption) {
         TaskVariantPickerDialog(
             "Add option", config,
-            filter = { !TaskTypes.hasOptions(it.typeId) && it.id != variantId && it.id !in options },
+            filter = { it.id != variantId && it.id !in options && config.canBeOption(variantId, it.id) },
             onPick = { options = options + it; pickingOption = false },
             onDismiss = { pickingOption = false },
         )

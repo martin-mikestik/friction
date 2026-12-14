@@ -52,6 +52,7 @@ import dev.martin.friction.service.GateGuard
 import dev.martin.friction.service.SequenceOutcome
 import dev.martin.friction.ui.FrictionTheme
 import dev.martin.friction.ui.summarize
+import dev.martin.friction.ui.summarizeVariant
 import kotlinx.coroutines.delay
 import kotlin.random.Random
 
@@ -68,7 +69,7 @@ class FrictionActivity : ComponentActivity() {
         object Intro : Phase()
         data class Running(val index: Int, val runId: Long, val variant: TaskVariant, val params: Resolved) : Phase()
         /** "Choose your task": the user picks one of [options]; the pick then runs as step [index]. */
-        data class Choosing(val index: Int, val chooser: TaskVariant, val options: List<TaskVariant>) : Phase()
+        data class Choosing(val index: Int, val chooser: TaskVariant, val options: List<TaskVariant>, val depth: Int) : Phase()
         data class Between(val passedIndex: Int) : Phase()
         data class Failed(val index: Int, val reason: String) : Phase()
         object Passed : Phase()
@@ -128,12 +129,22 @@ class FrictionActivity : ComponentActivity() {
 
     // ------------------------------------------------------------------ flow
 
+    /** Names of the Choose / Random tasks passed through on the way to the current task. */
+    private var route: List<String> = emptyList()
+
     private fun startTask(index: Int) {
-        val v = steps[index]
         if (index == 0) sequenceStartedAt = SystemClock.elapsedRealtime()
+        route = emptyList()
+        expand(index, steps[index], 0)
+    }
+
+    /** Runs [v], first resolving Choose / Random tasks (which may contain each other) down to a real task. */
+    private fun expand(index: Int, v: TaskVariant, depth: Int) {
         if (TaskTypes.hasOptions(v.typeId)) {
             val cfg = ConfigStore.current
-            val options = v.options.mapNotNull { cfg.taskVariant(it) }.filter { !TaskTypes.hasOptions(it.typeId) }
+            // The editor prevents loops; the depth limit is a backstop for hand-edited configs.
+            val options = if (depth >= MAX_NESTING) emptyList()
+                else v.options.mapNotNull { cfg.taskVariant(it) }.filter { it.id != v.id }
             if (v.typeId == TaskTypes.RANDOM) {
                 if (options.isEmpty()) {
                     FLog.w(AREA, "'${v.name}' has no valid options -> counts as passed")
@@ -147,11 +158,12 @@ class FrictionActivity : ComponentActivity() {
                     StatsLog.event("task_randomized", "group" to groupId, "sequence" to title, "index" to index,
                         "randomizer" to v.name, "picked" to picked.name)
                 }
-                run(index, picked)
+                route = route + v.name
+                expand(index, picked, depth + 1)
                 return
             }
             FLog.i(AREA, "task ${index + 1}/${steps.size} '${v.name}' offers ${options.map { it.name }}")
-            phase = Phase.Choosing(index, v, options)
+            phase = Phase.Choosing(index, v, options, depth)
             return
         }
         run(index, v)
@@ -178,7 +190,8 @@ class FrictionActivity : ComponentActivity() {
             StatsLog.event("task_chosen", "group" to groupId, "sequence" to title, "index" to p.index,
                 "chooser" to p.chooser.name, "chosen" to picked.name)
         }
-        run(p.index, picked)
+        route = route + p.chooser.name
+        expand(p.index, picked, p.depth + 1)
     }
 
     private fun onTaskResult(runId: Long, passed: Boolean, detail: String) {
@@ -322,8 +335,7 @@ class FrictionActivity : ComponentActivity() {
                     horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 ) {
-                    val stepName = steps[p.index].name
-                    Small("Task ${p.index + 1} of ${steps.size} · " + if (stepName == p.variant.name) stepName else "$stepName → ${p.variant.name}")
+                    Small("Task ${p.index + 1} of ${steps.size} · " + (route + p.variant.name).joinToString(" → "))
                     Box(Modifier.padding(top = 24.dp)) {
                         key(p.runId) {
                             TaskHost(p.variant.typeId, p.params, practice) { passed, detail -> onTaskResult(p.runId, passed, detail) }
@@ -335,7 +347,7 @@ class FrictionActivity : ComponentActivity() {
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     modifier = Modifier.verticalScroll(rememberScrollState()),
                 ) {
-                    Small("Task ${p.index + 1} of ${steps.size} · ${p.chooser.name}")
+                    Small("Task ${p.index + 1} of ${steps.size} · " + (route + p.chooser.name).joinToString(" → "))
                     Big("Choose your task.")
                     if (p.options.isEmpty()) {
                         Button(onClick = { choose(p, null) }) { Text("Continue") }
@@ -344,7 +356,7 @@ class FrictionActivity : ComponentActivity() {
                         OutlinedButton(onClick = { choose(p, o) }, modifier = Modifier.fillMaxWidth()) {
                             Column(Modifier.padding(vertical = 6.dp)) {
                                 Text(o.name, color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                                Text(summarize(TaskTypes.byId(o.typeId), o.params), color = Color(0xFFAAAAAA), fontSize = 13.sp)
+                                Text(summarizeVariant(ConfigStore.current, o), color = Color(0xFFAAAAAA), fontSize = 13.sp)
                             }
                         }
                     }
@@ -375,6 +387,7 @@ class FrictionActivity : ComponentActivity() {
 
     companion object {
         private const val AREA = "Screen"
+        private const val MAX_NESTING = 8
         /** Opened after every failed sequence. */
         const val ANKI_PACKAGE = "com.ichi2.anki"
         const val EXTRA_MODE = "mode"

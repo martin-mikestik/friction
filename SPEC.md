@@ -1,4 +1,4 @@
-# Friction — specification (v0.6)
+# Friction — specification (v0.7)
 
 Goal: use *learned helplessness* to make opening social media apps tedious and uncertain.
 When a group of apps runs out of free time for the day, opening it requires passing a
@@ -79,14 +79,16 @@ group for a while.
 | **Pay** | cost (tokens) | press Pay. Refuse = fail; not enough tokens = Pay is disabled, so Refuse is the only way out |
 | **Surrender** | tokens paid for surrendering | "Let go" = **fail** (with the block) but you get the tokens; "Proceed" = pass, free |
 | **Uncertain fate** | mean (shown), variance (s²) | Start, then Stop whenever you like. A hidden time *x* ~ N(mean, variance) (negative draws re-drawn) is drawn; stopping before *x* = fail. No wait is ever completely safe. Afterwards a chart shows the distribution, where *x* landed, how long you waited and the chance that wait had; it stays until you press Continue |
-| **Choose your task** | options: a list of task variants (≥ 2; not Choose / Random tasks) | pick one; it then runs in this step and its result counts |
+| **Choose your task** | options: a list of task variants (≥ 2) | pick one; it then runs in this step and its result counts |
 | **Random task** | options, as for Choose | one option is picked at random (equal odds) and runs in this step |
+
+Choose and Random tasks may contain each other, to any depth, but never in a loop: the option picker hides any variant that leads back to the one being edited (`Config.canBeOption`). At run time the screen resolves them step by step (a depth limit of 8 is a backstop) and the header shows the path, e.g. "Random → Your pick → Wait 60 s".
 | **Words** | number of words, minimum length (default 4), deadline (0 = none) | enter that many English words (bundled SCOWL list, ~65k lowercase words incl. inflections; "cat" ≠ "cats") never entered in *any* Words task before, and submit. A repeated or unknown word = fail, and the screen names it. Every valid new word of the attempt is used up for good, pass or fail |
 | **Hold still** | seconds, sensitivity 1–10, deadline (0 = none) | keep the phone still that long; movement restarts the count |
 | **Math** | problems, difficulty (easy / medium / hard), deadline (0 = none) | answer each; one wrong answer = fail. Right: green flash and pop. Wrong: shake, red flash, the right answer shown. No vibration |
 | **Reflex** | rounds, time to react (ms) | tap when the box turns green (after 1.5–5 s); too early or too slow = fail, and the failure says your actual time |
 | **Choice reflex** | rounds, shapes (2–4), time to react (ms), don't-tap signal on/off | after 1.2–3.6 s a shape appears; tap the button with the same shape. Wrong button, too early or too slow = fail. With the don't-tap signal about a quarter of rounds (never the last) show ✕: tapping anything = fail. Buttons react on touch-down |
-| **Mental rotation** | pairs, rotation (around the vertical axis / any axis), time per pair (0 = none) | two Shepard–Metzler block figures (9–12 cubes, four arms, chiral); answer Same or Mirror. Turned 50–180°. After each answer figure B turns back into A's pose (and flips, if mirrored). One wrong answer = fail |
+| **Mental rotation** | pairs, rotation (around the vertical axis / any axis), time per pair (0 = none) | two Shepard–Metzler block figures (9–12 cubes, four arms, chiral); answer Same or Mirror. Each figure has its own camera within fixed bounds: seen from 20–40° above, any direction around, tilted ≤ 12°. "Vertical axis" = a turntable turn of 50–180°; "any axis" also lays figure B on another side. Poses are redrawn until no arm points almost straight at the viewer, no two non-neighbouring cubes overlap on screen, and A and B differ by ≥ 45°. After each answer figure B turns back into A's pose (and flips, if mirrored). One wrong answer = fail |
 | **Memory** | digits, shown for (s) | type back a number shown briefly (a countdown bar shows how long it stays) |
 | **Press and hold** | seconds | keep a finger on the circle; letting go early = fail |
 | **Factor** | problems, difficulty (easy x²+5x+6 / medium x²−x−12 / hard 6x²+x−2), deadline (0 = none) | pick the right factorisation of four, shown with KaTeX (bundled offline, `assets/katex`, `gate/MathView.kt`); one wrong pick = fail |

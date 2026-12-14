@@ -95,6 +95,16 @@ data class Config(
     val rewardRules: List<RewardRule> = emptyList(),
 ) {
     fun taskVariant(id: String?) = taskVariants.find { it.id == id }
+
+    /** Does variant [fromId] lead to [targetId] through options (Choose / Random), directly or not? */
+    fun reaches(fromId: String, targetId: String, seen: MutableSet<String> = mutableSetOf()): Boolean {
+        if (fromId == targetId) return true
+        if (!seen.add(fromId)) return false
+        return taskVariant(fromId)?.options.orEmpty().any { reaches(it, targetId, seen) }
+    }
+
+    /** May [optionId] be an option of [ownerId]? Not if it would make a loop. */
+    fun canBeOption(ownerId: String, optionId: String) = !reaches(optionId, ownerId)
     fun taskSequence(id: String?) = taskSequences.find { it.id == id }
     fun interruptionVariant(id: String?) = interruptionVariants.find { it.id == id }
     fun stageSequence(id: String?) = stageSequences.find { it.id == id }

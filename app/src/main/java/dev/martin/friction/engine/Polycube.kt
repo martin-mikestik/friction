@@ -37,6 +37,27 @@ class Mat3(val m: DoubleArray) {
         return Mat3(r)
     }
 
+    fun transposed() = Mat3(doubleArrayOf(m[0], m[3], m[6], m[1], m[4], m[7], m[2], m[5], m[8]))
+
+    /** (unit axis, angle in radians, 0..π) of this rotation matrix. */
+    fun toAxisAngle(): Pair<Vec3, Double> {
+        val cosA = ((m[0] + m[4] + m[8] - 1) / 2).coerceIn(-1.0, 1.0)
+        val angle = kotlin.math.acos(cosA)
+        if (angle < 1e-9) return Vec3(0.0, 1.0, 0.0) to 0.0
+        val v = Vec3(m[7] - m[5], m[2] - m[6], m[3] - m[1])
+        if (v.length() > 1e-6) return v.normalized() to angle
+        // Half a turn: the axis comes from the diagonal (sign is irrelevant at 180°).
+        val x = sqrt(((m[0] + 1) / 2).coerceAtLeast(0.0))
+        val y = sqrt(((m[4] + 1) / 2).coerceAtLeast(0.0))
+        val z = sqrt(((m[8] + 1) / 2).coerceAtLeast(0.0))
+        val axis = when {
+            x >= y && x >= z -> Vec3(x, m[1] / (2 * x), m[2] / (2 * x))
+            y >= z -> Vec3(m[1] / (2 * y), y, m[5] / (2 * y))
+            else -> Vec3(m[2] / (2 * z), m[5] / (2 * z), z)
+        }
+        return axis.normalized() to angle
+    }
+
     companion object {
         val IDENTITY = Mat3(doubleArrayOf(1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0))
 
@@ -152,32 +173,79 @@ object MentalRotation {
         }
     }
 
-    /** A pleasant 3/4 view: tilted towards the viewer and turned a little. */
-    fun randomView(rng: Random): Mat3 {
-        val yaw = Mat3.axisAngle(Vec3(0.0, 1.0, 0.0), rng.nextDouble(0.0, 2 * Math.PI))
-        val pitch = Mat3.axisAngle(Vec3(1.0, 0.0, 0.0), Math.toRadians(rng.nextDouble(20.0, 38.0)))
-        val roll = Mat3.axisAngle(Vec3(0.0, 0.0, 1.0), Math.toRadians(rng.nextDouble(-15.0, 15.0)))
-        return roll * pitch * yaw
+    // Bounds for every pose shown: seen from 20–40° above, turned any amount around the
+    // vertical, tilted sideways at most ±12°. Never from below, never upside down.
+    private const val MIN_ELEVATION = 20.0
+    private const val MAX_ELEVATION = 40.0
+    private const val MAX_ROLL = 12.0
+    /** The two poses must differ by at least this much, so the answer isn't obvious. */
+    const val MIN_TURN_DEG = 45.0
+
+    fun view(yawDeg: Double, elevationDeg: Double, rollDeg: Double): Mat3 =
+        Mat3.axisAngle(Vec3(0.0, 0.0, 1.0), Math.toRadians(rollDeg)) *
+            Mat3.axisAngle(Vec3(1.0, 0.0, 0.0), Math.toRadians(elevationDeg)) *
+            Mat3.axisAngle(Vec3(0.0, 1.0, 0.0), Math.toRadians(yawDeg))
+
+    fun randomView(rng: Random): Mat3 =
+        view(rng.nextDouble(0.0, 360.0), rng.nextDouble(MIN_ELEVATION, MAX_ELEVATION), rng.nextDouble(-MAX_ROLL, MAX_ROLL))
+
+    /** The 24 grid rotations as matrices (to lay the figure down differently in "any axis" mode). */
+    val GRID_MATRICES: List<Mat3> = Polycube.GRID_ROTATIONS.map { r ->
+        val ex = r(Cell(1, 0, 0)); val ey = r(Cell(0, 1, 0)); val ez = r(Cell(0, 0, 1))
+        Mat3(doubleArrayOf(
+            ex.x.toDouble(), ey.x.toDouble(), ez.x.toDouble(),
+            ex.y.toDouble(), ey.y.toDouble(), ez.y.toDouble(),
+            ex.z.toDouble(), ey.z.toDouble(), ez.z.toDouble(),
+        ))
     }
 
+    /**
+     * A same-or-mirror question. Both figures get their own camera within the bounds above;
+     * "around the vertical axis" only changes the turn, "any axis" also lays the second figure
+     * down on another side. Poses are redrawn until both figures pass [readable].
+     */
     fun trial(rng: Random, anyAxis: Boolean): RotationTrial {
-        val axis = if (anyAxis) {
-            Vec3(rng.nextDouble(-1.0, 1.0), rng.nextDouble(-1.0, 1.0), rng.nextDouble(-1.0, 1.0)).normalized()
-                .let { if (it.length() < 0.5) Vec3(0.0, 1.0, 0.0) else it }
-        } else {
-            Vec3(0.0, 1.0, 0.0)
+        while (true) {
+            val fig = figure(rng)
+            val mirror = rng.nextBoolean()
+            repeat(400) {
+                val elevation = rng.nextDouble(MIN_ELEVATION, MAX_ELEVATION)
+                val roll = rng.nextDouble(-MAX_ROLL, MAX_ROLL)
+                val yaw = rng.nextDouble(0.0, 360.0)
+                val a = view(yaw, elevation, roll)
+                val b = if (anyAxis) {
+                    randomView(rng) * GRID_MATRICES[rng.nextInt(GRID_MATRICES.size)]
+                } else {
+                    // A turntable: same camera, the figure turned 50–180° around its vertical.
+                    view(yaw + rng.nextDouble(50.0, 180.0) * (if (rng.nextBoolean()) 1 else -1), elevation, roll)
+                }
+                val (axis, angle) = (b * a.transposed()).toAxisAngle()
+                if (Math.toDegrees(kotlin.math.abs(angle)) < MIN_TURN_DEG) return@repeat
+                if (!readable(fig, a, false) || !readable(fig, b, mirror)) return@repeat
+                return RotationTrial(fig, mirror, a, axis, angle)
+            }
+            // This figure has no comfortable poses (rare): try another figure.
         }
-        val angle = Math.toRadians(rng.nextDouble(50.0, 180.0)) * if (rng.nextBoolean()) 1 else -1
-        // Retry views until neither figure has an arm pointing (almost) straight at the viewer.
-        var view = randomView(rng)
-        var tries = 0
-        while (tries++ < 50 && !(readable(view) && readable(Mat3.axisAngle(axis, angle) * view))) view = randomView(rng)
-        return RotationTrial(figure(rng), rng.nextBoolean(), view, axis, angle)
     }
 
-    /** No grid axis seen end-on: arms along it would collapse into a single square. */
-    fun readable(m: Mat3): Boolean =
-        listOf(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), Vec3(0.0, 0.0, 1.0)).all { kotlin.math.abs((m * it).z) < 0.82 }
+    /**
+     * Is the figure, posed by [m] (mirrored if [mirror]), easy to read?
+     *  - no arm points nearly straight at the viewer (it would collapse into one square);
+     *  - no two cubes that aren't next to each other in the chain overlap much on screen
+     *    (one arm hiding behind another).
+     */
+    fun readable(fig: Polycube, m: Mat3, mirror: Boolean): Boolean {
+        val axes = listOf(Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0), Vec3(0.0, 0.0, 1.0))
+        if (axes.any { kotlin.math.abs((m * it).z) > 0.78 }) return false
+        val sx = if (mirror) -1.0 else 1.0
+        val pts = fig.centred().map { c -> Projection.point(m * Vec3(c.x * sx, c.y, c.z)) }
+        for (i in pts.indices) for (j in i + 2 until pts.size) {
+            val dx = pts[i].first - pts[j].first
+            val dy = pts[i].second - pts[j].second
+            if (dx * dx + dy * dy < 0.8 * 0.8) return false
+        }
+        return true
+    }
 }
 
 /** One outside face of a unit cube: corners in figure space, plus edge vectors with u × v = outward normal. */
@@ -200,6 +268,9 @@ object Projection {
         Triple(Vec3(0.0, 0.0, 1.0), Vec3(1.0, 0.0, 0.0), Vec3(0.0, 1.0, 0.0)),
         Triple(Vec3(0.0, 0.0, -1.0), Vec3(0.0, 1.0, 0.0), Vec3(1.0, 0.0, 0.0)),
     )
+
+    /** Screen position (1 = one cube at depth 0, y up) of a point already in view space. */
+    fun point(p: Vec3): Pair<Double, Double> = Pair(p.x * CAMERA / (CAMERA - p.z), p.y * CAMERA / (CAMERA - p.z))
 
     /** The faces seen from outside (faces between two cubes are skipped), centred on the figure. */
     fun faces(p: Polycube): List<Face> {

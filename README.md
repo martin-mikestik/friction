@@ -84,6 +84,12 @@ repo's releases and update the app for you. A private repo needs a GitHub token 
 3. **Unrestricted battery**: helps keep Samsung from killing the service.
 4. **Usage access**: measures today's usage per group (decides the stage).
 
+## Testing checklist (v0.7)
+
+- [ ] A Random task can list a Choose task and vice versa; the picker hides options that would loop back.
+- [ ] Running it: the header shows the path (Random → Choose → task).
+- [ ] Mental rotation: figures always seen from above, nothing hidden behind another arm.
+
 ## Testing checklist (v0.6)
 
 - [ ] Fate (Save & try): wheel, Spin, ticks while it slows, thud on landing, Continue.
