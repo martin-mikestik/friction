@@ -47,6 +47,7 @@ import dev.martin.friction.engine.TaskTypes
 import dev.martin.friction.engine.TaskVariant
 import dev.martin.friction.engine.resolveAll
 import dev.martin.friction.gate.ChoosePicker
+import dev.martin.friction.gate.InventoryLayer
 import dev.martin.friction.gate.TaskHost
 import dev.martin.friction.service.GateController
 import dev.martin.friction.service.GateGuard
@@ -320,8 +321,10 @@ class FrictionActivity : ComponentActivity() {
 
     @Composable
     private fun SequenceScreen(groupName: String) {
+        Box(Modifier.fillMaxSize().background(Color(0xE6101418))) {
         Box(
-            Modifier.fillMaxSize().background(Color(0xE6101418)).safeDrawingPadding().padding(24.dp),
+            // Extra room at the top so nothing sits under the inventory button.
+            Modifier.fillMaxSize().safeDrawingPadding().padding(start = 24.dp, end = 24.dp, top = 64.dp, bottom = 24.dp),
             contentAlignment = Alignment.Center,
         ) {
             when (val p = phase) {
@@ -376,6 +379,11 @@ class FrictionActivity : ComponentActivity() {
                     if (practice) OutlinedButton(onClick = { closeToApp() }) { Text("Close") }
                 }
             }
+        }
+            // Inventory: on every screen of the sequence except while a task is being played
+            // (or sat through) — only decision tasks such as Pay keep it.
+            val p = phase
+            InventoryLayer(enabled = p !is Phase.Running || TaskTypes.showsInventory(p.variant.typeId))
         }
     }
 

@@ -1,4 +1,4 @@
-# Friction — specification (v0.9)
+# Friction — specification (v0.10)
 
 Goal: use *learned helplessness* to make opening social media apps tedious and uncertain.
 When a group of apps runs out of free time for the day, opening it requires passing a
@@ -102,6 +102,7 @@ Choose and Random tasks may contain each other, to any depth, but never in a loo
 - **Rules**: app groups, stage sequences, task sequences, task variants, interruptions, reward apps.
 - **Config**: setup (permissions, reset time, export/import), status details (with debug buttons), log.
 - Task variants are grouped by task type, and wherever a variant is picked (adding a step, Choose options) you pick the type first, then the variant. Every task type has a monochrome icon (`res/drawable/ic_task_*.xml`), tinted from the theme.
+- **Inventory** (task screen): a satchel button in the top-left corner opens a panel listing what you own (so far only tokens; new kinds go into `engine/Inventory.kt`). Tapping outside closes it. It is shown on the intro, Choose, between-tasks, failed and passed screens, and during decision tasks (`TaskTypes.showsInventory`: Pay, Surrender, Fate). It is hidden while any other task runs — anything you play or are meant to sit through bored (Wait, Uncertain fate, Hold still…) — and on the block screen.
 - Look: IBM Plex Serif everywhere (monospace only where characters must be told apart); colours live in `ui/Theme.kt` (`Palette`).
 
 ## Editing the configuration

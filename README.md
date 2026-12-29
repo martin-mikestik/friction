@@ -84,6 +84,11 @@ repo's releases and update the app for you. A private repo needs a GitHub token 
 3. **Unrestricted battery**: helps keep Samsung from killing the service.
 4. **Usage access**: measures today's usage per group (decides the stage).
 
+## Testing checklist (v0.10)
+
+- [ ] Satchel button top-left on the intro, Choose, between-tasks and result screens, and in Pay / Surrender / Fate; it shows your tokens; tapping outside closes it.
+- [ ] No satchel during Wait, Uncertain fate or any game, nor on the block screen.
+
 ## Testing checklist (v0.9)
 
 - [ ] Laser field: hold the ring to start; touching a beam or lifting the finger fails; the page doesn't scroll while you drag.

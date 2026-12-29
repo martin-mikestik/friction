@@ -72,6 +72,12 @@ object TaskTypes {
     val TARGET_SIZES = listOf("Small", "Medium", "Large")
     val DIFFICULTIES = listOf("Easy (7 + 5)", "Medium (23 × 4)", "Hard (47 × 38)")
 
+    /**
+     * Task types during which the inventory button is shown: decisions where what you own matters.
+     * Everything you actively play, or are meant to sit through bored (Wait, Uncertain fate…), hides it.
+     */
+    fun showsInventory(typeId: String) = typeId == PAY || typeId == SURRENDER || typeId == DICE
+
     /** Types whose variant carries a list of other variants ([TaskVariant.options]). */
     fun hasOptions(typeId: String) = typeId == CHOOSE || typeId == RANDOM
 
